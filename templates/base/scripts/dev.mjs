@@ -84,7 +84,7 @@ function shutdown(exitCode = 0) {
 }
 
 for (const processDefinition of processes) {
-  log(`[somestack] starting ${processDefinition.name}`);
+  log(`[mosskit] starting ${processDefinition.name}`);
 
   const child = spawn(processDefinition.command, processDefinition.args, {
     cwd: process.cwd(),
@@ -107,12 +107,12 @@ for (const processDefinition of processes) {
     }
 
     if (code === 0) {
-      log(`[somestack] ${processDefinition.name} exited`);
+      log(`[mosskit] ${processDefinition.name} exited`);
       shutdown(0);
       return;
     }
 
-    log(`[somestack] ${processDefinition.name} exited with code ${code ?? "unknown"}`);
+    log(`[mosskit] ${processDefinition.name} exited with code ${code ?? "unknown"}`);
     shutdown(code ?? 1);
   });
 
@@ -121,7 +121,7 @@ for (const processDefinition of processes) {
       return;
     }
 
-    log(`[somestack] failed to start ${processDefinition.name}: ${error.message}`);
+    log(`[mosskit] failed to start ${processDefinition.name}: ${error.message}`);
     shutdown(1);
   });
 
@@ -129,11 +129,11 @@ for (const processDefinition of processes) {
 }
 
 process.on("SIGINT", () => {
-  log("[somestack] stopping dev processes");
+  log("[mosskit] stopping dev processes");
   shutdown(0);
 });
 
 process.on("SIGTERM", () => {
-  log("[somestack] stopping dev processes");
+  log("[mosskit] stopping dev processes");
   shutdown(0);
 });
