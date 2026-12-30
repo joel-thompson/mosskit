@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import {
   databaseDependencyVersions,
   templateDependencyVersions as versions
@@ -317,6 +317,71 @@ test("info and features read the manifest", async () => {
   } finally {
     await app.cleanup();
   }
+});
+
+async function snapshotFiles(dir) {
+  const files = {};
+  for (const name of await readdir(dir, { recursive: true })) {
+    const file = path.join(dir, name);
+    if ((await stat(file)).isFile()) files[name] = await readFile(file, "utf8");
+  }
+  return files;
+}
+
+test("commands reject invalid manifests consistently without modifying the app", async (t) => {
+  const app = await scaffoldApp("invalid-manifest");
+  t.after(app.cleanup);
+  const file = path.join(app.targetDir, "mosskit.json");
+  const valid = await readJson(file);
+  const cases = [
+    [undefined, /Missing mosskit\.json/],
+    ["{", /expected valid JSON/],
+    [{ ...valid, project: undefined }, /project\.name/],
+    [{ ...valid, features: "auth" }, /features/],
+    [{ ...valid, ports: { frontend: 65536, backend: 3000 } }, /ports\.frontend/],
+    [{ ...valid, database: { provider: "other" } }, /database\.provider/],
+    [{ ...valid, schemaVersion: 99 }, /Unsupported mosskit\.json schemaVersion/]
+  ];
+
+  for (const [value, message] of cases) {
+    if (value === undefined) await rm(file);
+    else await writeFile(file, typeof value === "string" ? value : JSON.stringify(value));
+    const before = await snapshotFiles(app.targetDir);
+    const diagnostics = [];
+    for (const args of [["info"], ["features"], ["add", "shadcn"]]) {
+      await assert.rejects(runCli(args, app.targetDir), (error) => {
+        assert.match(error.stderr, message);
+        diagnostics.push(error.stderr);
+        return true;
+      });
+    }
+    assert.equal(new Set(diagnostics).size, 1);
+    assert.deepEqual(await snapshotFiles(app.targetDir), before);
+  }
+});
+
+test("early v1 manifests default missing settings and preserve extra metadata on add", async (t) => {
+  const app = await scaffoldApp("early-app");
+  t.after(app.cleanup);
+  const file = path.join(app.targetDir, "mosskit.json");
+  const manifest = await readJson(file);
+  delete manifest.ports;
+  delete manifest.database;
+  manifest.network = { tailscale: false };
+  await writeFile(file, JSON.stringify(manifest));
+  await rm(path.join(app.targetDir, "deploy"), { recursive: true });
+
+  const info = await runCli(["info"], app.targetDir);
+  assert.match(info.stdout, /Frontend port: 5173\nBackend port: 3000\nDatabase: postgres/);
+  assert.match((await runCli(["features"], app.targetDir)).stdout, /auth: disabled/);
+  assert.deepEqual(await readJson(file), manifest);
+  await runCli(["add", "auth"], app.targetDir);
+  const updated = await readJson(file);
+  assert.deepEqual(updated.ports, { frontend: 5173, backend: 3000 });
+  assert.deepEqual(updated.database, { provider: "postgres" });
+  assert.deepEqual(updated.network, manifest.network);
+  assert.deepEqual(updated.features, ["auth"]);
+  assert.match(await readFile(path.join(app.targetDir, "README.md"), "utf8"), /localhost:5173/);
 });
 
 test("add auth updates manifest, env, and dependencies", async () => {

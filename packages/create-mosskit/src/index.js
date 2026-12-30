@@ -217,16 +217,6 @@ async function promptForCreateOptions(parsed) {
   }
 }
 
-async function readManifestFromCwd() {
-  try {
-    return await readProjectManifest(process.cwd());
-  } catch {
-    throw new Error(
-      "This command must be run from the root of a MossKit app that contains mosskit.json."
-    );
-  }
-}
-
 function formatFeatureList(manifest) {
   const enabled = new Set(manifest.features);
 
@@ -287,7 +277,7 @@ async function runAdd(argv) {
 }
 
 async function runInfo() {
-  const manifest = await readManifestFromCwd();
+  const manifest = await readProjectManifest(process.cwd());
 
   console.log(`${manifest.framework.displayName} project`);
   console.log(`Project: ${manifest.project.name}`);
@@ -296,14 +286,14 @@ async function runInfo() {
   console.log(`Template version: ${manifest.templateVersion}`);
   console.log(`Package manager: ${manifest.packageManager}`);
   console.log(`Runtime: ${manifest.runtime}`);
-  console.log(`Frontend port: ${manifest.ports?.frontend ?? 5173}`);
-  console.log(`Backend port: ${manifest.ports?.backend ?? 3000}`);
-  console.log(`Database: ${manifest.database?.provider ?? "postgres"}`);
+  console.log(`Frontend port: ${manifest.ports.frontend}`);
+  console.log(`Backend port: ${manifest.ports.backend}`);
+  console.log(`Database: ${manifest.database.provider}`);
   console.log(`Features: ${manifest.features.length > 0 ? manifest.features.join(", ") : "(none)"}`);
 }
 
 async function runFeatures() {
-  const manifest = await readManifestFromCwd();
+  const manifest = await readProjectManifest(process.cwd());
 
   console.log(`Available features for ${manifest.project.name}`);
   console.log(formatFeatureList(manifest));

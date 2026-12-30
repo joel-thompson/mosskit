@@ -8,9 +8,9 @@ export function buildProjectReadme({
   appName,
   features,
   stackDisplayName,
-  frontendPort = 5173,
-  backendPort = 3000,
-  databaseProvider = "postgres"
+  frontendPort,
+  backendPort,
+  databaseProvider
 }) {
   const selectedFeatures = [
     "Bun workspaces",
@@ -66,7 +66,7 @@ ${postgres ? "For an optional deployment example, see [Railway setup](deploy/rai
 `;
 }
 
-export function buildRailwayDeploymentReadme({ appName, features, databaseProvider = "postgres" }) {
+export function buildRailwayDeploymentReadme({ appName, features, databaseProvider }) {
   const sqlite = databaseProvider === "sqlite";
   const authEnabled = hasFeature(features, "auth");
 

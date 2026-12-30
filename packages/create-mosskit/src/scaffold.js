@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { buildProjectReadme, buildRailwayDeploymentReadme } from "./readme.js";
 import { applyTemplateVersions, mergeDependencySet } from "./dependency-versions.js";
 import { getFeature, isFeatureSupported, listFeatures, normalizeFeatureIds } from "./features.js";
-import { createProjectManifest, readProjectManifest, writeProjectManifest } from "./manifest.js";
+import { createProjectManifest, enableManifestFeature, readProjectManifest, writeProjectManifest } from "./manifest.js";
 import { frameworkMetadata } from "./metadata.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -458,9 +458,9 @@ async function writeProjectReadme(projectDir, manifest) {
       appName: manifest.project.name,
       features: manifest.features,
       stackDisplayName: frameworkMetadata.displayName,
-      frontendPort: manifest.ports?.frontend ?? 5173,
-      backendPort: manifest.ports?.backend ?? 3000,
-      databaseProvider: manifest.database?.provider ?? "postgres"
+      frontendPort: manifest.ports.frontend,
+      backendPort: manifest.ports.backend,
+      databaseProvider: manifest.database.provider
     })
   );
 }
@@ -472,15 +472,18 @@ async function writeProjectRailwayReadme(projectDir, manifest) {
     buildRailwayDeploymentReadme({
       appName: manifest.project.name,
       features: manifest.features,
-      databaseProvider: manifest.database?.provider
+      databaseProvider: manifest.database.provider
     })
   );
 }
 
 async function writeProjectMetadata(projectDir, manifest) {
-  await writeProjectManifest(projectDir, manifest);
   await writeProjectReadme(projectDir, manifest);
-  await writeProjectRailwayReadme(projectDir, manifest);
+  // Older apps may predate the optional Railway example.
+  if (await pathExists(path.dirname(getProjectPaths(projectDir).railwayReadme))) {
+    await writeProjectRailwayReadme(projectDir, manifest);
+  }
+  await writeProjectManifest(projectDir, manifest);
 }
 
 function buildTokenMap({ appDisplayName, packageName }) {
@@ -523,6 +526,15 @@ export async function scaffoldProject({
     throw new Error("Could not derive a valid package name from the destination.");
   }
 
+  const manifest = createProjectManifest({
+    appName: appDisplayName,
+    packageName,
+    featureIds: selectedFeatureIds,
+    frontendPort,
+    backendPort,
+    databaseProvider
+  });
+
   await ensureEmptyDirectory(projectDir);
   await copyDirectoryContents(path.join(templateRoot, "base"), projectDir);
   await applyFeatureOverlays(projectDir, selectedFeatureIds);
@@ -539,15 +551,6 @@ export async function scaffoldProject({
     databaseProvider
   });
   await syncProjectEnvExamples(projectDir, selectedFeatureIds);
-
-  const manifest = createProjectManifest({
-    appName: appDisplayName,
-    packageName,
-    featureIds: selectedFeatureIds,
-    frontendPort,
-    backendPort,
-    databaseProvider
-  });
 
   await writeProjectMetadata(projectDir, manifest);
 
@@ -574,7 +577,7 @@ export async function addFeatureToProject({ projectDir, featureId, install = fal
     };
   }
 
-  const nextFeatureIds = normalizeFeatureIds([...manifest.features, featureId]);
+  const nextManifest = enableManifestFeature(manifest, featureId);
 
   await applyFeatureOverlays(projectDir, [featureId]);
   // Adding a feature must not upgrade the existing app's toolchain or database driver.
@@ -585,15 +588,6 @@ export async function addFeatureToProject({ projectDir, featureId, install = fal
     await writeJson(packagePath, pkg);
   }
   await syncProjectEnvExamples(projectDir, [featureId]);
-
-  const nextManifest = {
-    ...manifest,
-    generatedWith: {
-      package: frameworkMetadata.createPackageName,
-      version: frameworkMetadata.cliVersion
-    },
-    features: nextFeatureIds
-  };
 
   await writeProjectMetadata(projectDir, nextManifest);
 

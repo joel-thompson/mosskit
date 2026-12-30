@@ -1,5 +1,11 @@
 import packageJson from "../package.json" with { type: "json" };
 
+export const defaultPorts = { frontend: 5173, backend: 3000 };
+
+export function isPort(port) {
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
 export const frameworkMetadata = {
   name: "mosskit",
   displayName: "MossKit",
