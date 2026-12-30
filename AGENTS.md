@@ -39,7 +39,9 @@ MossKit is a Bun-first starter generator for a full-stack monorepo built around 
 1. Bump the version in `packages/create-mosskit/package.json` on a release branch. Run all three verification commands above before merging. The `prepack` hook syncs packaged templates before packing or publishing.
 2. After the release PR merges, tag the merged commit as `v<version>` and push that tag.
 3. Leave publishing to the maintainer unless explicitly asked to publish. Run `npm publish --access public` from `packages/create-mosskit`, not the repo root.
-4. After publishing, verify that `npm view @joelthompson/create-mosskit version` matches the release version.
+4. Verify that `npm view @joelthompson/create-mosskit version` matches the release version. If npm accepted the upload but the version is still processing, wait and check again rather than republishing.
+5. Publish a GitHub Release from the existing tag. Summarize user-facing changes since the previous GitHub Release, including any upgrade steps. For a stable release, run `gh release create v<version> --verify-tag --latest --title "v<version>" --notes-file <notes-file>`.
+6. Confirm `gh release view --json tagName,url` shows the new release as the latest. Pushing a Git tag and publishing to npm do not create a GitHub Release.
 
 ## Generated App Shape
 
