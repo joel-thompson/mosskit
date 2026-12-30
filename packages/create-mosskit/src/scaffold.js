@@ -373,7 +373,7 @@ async function configureSqliteAgentsFile(filePath) {
     )
     .replace(
       "- `bun run db:start` and `bun run db:stop` manage the local PostgreSQL container.",
-      "- `bun run db:migrate` applies migrations to the local SQLite database file."
+      "- `bun run db:migrate` runs `drizzle-kit push` to sync the schema directly to the local SQLite file. It does not run SQL migration files."
     );
 
   await writeFile(filePath, nextContent);
@@ -471,7 +471,8 @@ async function writeProjectRailwayReadme(projectDir, manifest) {
     railwayReadmePath,
     buildRailwayDeploymentReadme({
       appName: manifest.project.name,
-      features: manifest.features
+      features: manifest.features,
+      databaseProvider: manifest.database?.provider
     })
   );
 }
