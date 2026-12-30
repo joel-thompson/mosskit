@@ -66,7 +66,8 @@ ${postgres ? "For an optional deployment example, see [Railway setup](deploy/rai
 `;
 }
 
-export function buildRailwayDeploymentReadme({ appName, features }) {
+export function buildRailwayDeploymentReadme({ appName, features, databaseProvider = "postgres" }) {
+  const sqlite = databaseProvider === "sqlite";
   const authEnabled = hasFeature(features, "auth");
 
   const backendEnvLines = [
@@ -98,7 +99,9 @@ export function buildRailwayDeploymentReadme({ appName, features }) {
 
   return `# Railway Deployment for ${appName}
 
-This directory contains optional Railway deployment examples for the generated MossKit app.
+${sqlite
+    ? "**This example requires PostgreSQL.** This app uses SQLite. To follow this example, first switch the database driver and Drizzle schema to PostgreSQL and prepare migrations. Changing `DATABASE_URL` alone is not enough."
+    : "This directory contains optional Railway deployment examples for the generated MossKit app."}
 
 The example assumes a split Railway topology:
 
@@ -153,7 +156,7 @@ Notes:
 ${authNotes}
 ## Local Notes
 
-- Local development still uses \`bun run dev\` and the backend Docker Compose database.
+- Local development uses \`bun run dev\` and ${sqlite ? "a local SQLite file" : "PostgreSQL via Docker Compose"}.
 - These Railway files are examples only; they do not change MossKit's CLI, manifest, or local workflow.
 `;
 }

@@ -215,6 +215,7 @@ test("scaffolds a SQLite app without Docker", async () => {
     const migration = await readFile(path.join(app.targetDir, "backend/drizzle/0000_initial.sql"), "utf8");
     const readme = await readFile(path.join(app.targetDir, "README.md"), "utf8");
     const agents = await readFile(path.join(app.targetDir, "AGENTS.md"), "utf8");
+    const railwayReadme = await readFile(path.join(app.targetDir, "deploy/railway/README.md"), "utf8");
     const gitignore = await readFile(path.join(app.targetDir, ".gitignore"), "utf8");
 
     assert.deepEqual(manifest.database, { provider: "sqlite" });
@@ -242,7 +243,9 @@ test("scaffolds a SQLite app without Docker", async () => {
     assert.match(readme, /Drizzle \+ SQLite/);
     assert.doesNotMatch(readme, /bun run db:start/);
     assert.match(agents, /SQLite local file setup/);
-    assert.match(agents, /db:migrate/);
+    assert.match(agents, /db:migrate.*drizzle-kit push/);
+    assert.match(railwayReadme, /example requires PostgreSQL.*SQLite/);
+    assert.doesNotMatch(railwayReadme, /Docker Compose/);
     assert.doesNotMatch(agents, /PostgreSQL Docker setup/);
     assert.doesNotMatch(agents, /db:start/);
     assert.match(gitignore, /backend\/\*\.sqlite/);
@@ -283,6 +286,8 @@ test("scaffolds feature presets and records them in the manifest", async () => {
     assertAuthDependencies(frontendPackage, backendPackage);
     assert.match(readme, /mosskit\.json/);
     assert.match(readme, /deploy\/railway\/README\.md/);
+    assert.match(railwayReadme, /PostgreSQL via Docker Compose/);
+    assert.doesNotMatch(railwayReadme, /SQLite/);
     assert.match(railwayReadme, /CLERK_SECRET_KEY/);
     assert.match(railwayReadme, /CLERK_PUBLISHABLE_KEY/);
     assert.match(railwayReadme, /VITE_CLERK_PUBLISHABLE_KEY/);

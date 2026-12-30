@@ -4,7 +4,9 @@ MossKit generates a full-stack TypeScript app in a Bun workspace. You get a Reac
 
 ## Run your first app
 
-Install [Bun](https://bun.sh/), a current [Node.js LTS](https://nodejs.org/) (24.15+ recommended), Git, and [Docker Compose v2](https://docs.docker.com/compose/install/). Start Docker, then run:
+Install [Bun](https://bun.sh/), a current [Node.js LTS](https://nodejs.org/) (24.15+ recommended), and Git. The default PostgreSQL setup also needs [Docker Compose v2](https://docs.docker.com/compose/install/) with Docker running.
+
+**SQLite (no Docker):** add `--sqlite` to the first command to use a local file. Skip `bun run db:start`, but still run `bun run db:migrate`.
 
 ```sh
 bunx @joelthompson/create-mosskit my-app --yes
@@ -20,7 +22,7 @@ Open [localhost:5173](http://localhost:5173). **Backend reachable** and **Databa
 
 ![Generated MossKit home page showing the API reachable and PostgreSQL connected](docs/images/starter.png)
 
-Stop the dev servers with Ctrl+C. Run `bun run db:stop` to stop PostgreSQL without deleting its data.
+Stop the dev servers with Ctrl+C. If you chose PostgreSQL, run `bun run db:stop` to stop it without deleting its data.
 
 ## Follow a request
 
@@ -35,7 +37,6 @@ Run `bun run test`, `bun run typecheck`, `bun run lint`, or `bun run build` from
 ## Customize the scaffold
 
 - **Clerk and shadcn/ui:** pass `--auth`, `--shadcn`, or both. For Clerk, fill in the keys in `frontend/.env` and `backend/.env`. Keep the secret key on the backend.
-- **SQLite instead of PostgreSQL:** pass `--sqlite` to use a local file. You can skip Docker and `bun run db:start`.
 - **Custom ports:** pass `--frontend-port 5174 --backend-port 3001` if the defaults are busy.
 
 To inspect or extend an existing app, run these from the directory containing `mosskit.json`. Commit your changes before using `add`: it replaces starter files and regenerates the README.

@@ -21,6 +21,7 @@ MossKit is a Bun-first starter generator for a full-stack monorepo built around 
 
 ## Working On The Generator
 
+- Work on a branch and open a pull request. Do not push directly to `main` or bypass required reviews.
 - If you change scaffold logic, README generation, package metadata handling, or feature application, check `packages/create-mosskit/src/scaffold.js`, `src/index.js`, `src/readme.js`, `src/features.js`, and `src/manifest.js`.
 - If you change template files, update `templates/base` or `templates/features/*` first, then run `node ./scripts/sync-templates.mjs`.
 - If you change dependency versions for generated apps, edit `packages/create-mosskit/src/dependency-versions.js` and run `node ./scripts/sync-template-package-versions.mjs`.
@@ -29,20 +30,20 @@ MossKit is a Bun-first starter generator for a full-stack monorepo built around 
 ## Verification
 
 - `node --test tests/*.test.mjs`: smoke tests for generator shape, manifests, feature overlays, and expected files
-- `node ./scripts/verify-generated-apps.mjs`: scaffolds fresh apps and runs install, dev, typecheck, test, and build
+- `node ./scripts/verify-generated-apps.mjs`: verify both the default PostgreSQL and `--sqlite` scaffolds through install, dev, lint, typecheck, tests, and build. The SQLite scenario also runs `db:migrate` and checks the database connection.
 - `npm pack --dry-run --cache /tmp/mosskit-npm-cache` from `packages/create-mosskit`: checks the publishable package surface
 
 ## Releases
 
-- Publish from `packages/create-mosskit`, not the repo root.
-- The package is scoped, so publishing should use `npm publish --access public`.
-- The `prepack` hook syncs packaged templates before packing or publishing.
-- The local release checklist is kept in `RELEASE_PROCESS.local.md`, which is gitignored on purpose.
+1. Bump the version in `packages/create-mosskit/package.json` on a release branch. Run all three verification commands above before merging. The `prepack` hook syncs packaged templates before packing or publishing.
+2. After the release PR merges, tag the merged commit as `v<version>` and push that tag.
+3. Leave publishing to the maintainer unless explicitly asked to publish. Run `npm publish --access public` from `packages/create-mosskit`, not the repo root.
+4. After publishing, verify that `npm view @joelthompson/create-mosskit version` matches the release version.
 
 ## Generated App Shape
 
 Generated projects use:
 
 - `frontend`: Vite, React, TanStack Router, TanStack Query, Tailwind
-- `backend`: Hono, Drizzle, PostgreSQL, Docker Compose
+- `backend`: Hono and Drizzle with PostgreSQL via Docker Compose by default, or a local SQLite file with `--sqlite` (no Docker required)
 - `shared`: shared types, Zod schemas, constants, and utilities
