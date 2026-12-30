@@ -226,24 +226,7 @@ async function syncProjectEnvExamples(projectDir, featureIds) {
   }
 }
 
-function buildFrontendViteConfig({ tailscale, frontendPort, backendPort }) {
-  const serverConfig = tailscale
-    ? `  server: {
-    host: "0.0.0.0",
-    port: ${frontendPort},
-    strictPort: true,
-    allowedHosts: [".ts.net"],
-    proxy: {
-      "/api": {
-        target: "http://127.0.0.1:${backendPort}",
-        changeOrigin: true
-      }
-    }
-  },`
-    : `  server: {
-    port: ${frontendPort}
-  },`;
-
+function buildFrontendViteConfig(frontendPort) {
   return `import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -259,7 +242,9 @@ export default defineConfig({
     react(),
     tailwindcss()
   ],
-${serverConfig}
+  server: {
+    port: ${frontendPort}
+  },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src")
@@ -312,11 +297,6 @@ function buildBackendEnv({ backendPort, frontendPort, databaseProvider }) {
   return `PORT=${backendPort}
 FRONTEND_URL=http://localhost:${frontendPort}
 DATABASE_URL=${databaseUrl}
-`;
-}
-
-function buildFrontendEnv({ tailscale, backendPort }) {
-  return `VITE_API_URL=${tailscale ? "" : `http://localhost:${backendPort}`}
 `;
 }
 
@@ -399,12 +379,12 @@ async function configureSqliteAgentsFile(filePath) {
   await writeFile(filePath, nextContent);
 }
 
-async function configureProjectSettings(projectDir, { tailscale, frontendPort, backendPort, databaseProvider }) {
+async function configureProjectSettings(projectDir, { frontendPort, backendPort, databaseProvider }) {
   const paths = getProjectPaths(projectDir);
-  const frontendEnv = buildFrontendEnv({ tailscale, backendPort });
+  const frontendEnv = `VITE_API_URL=http://localhost:${backendPort}\n`;
   const backendEnv = buildBackendEnv({ backendPort, frontendPort, databaseProvider });
 
-  await writeFile(paths.frontendViteConfig, buildFrontendViteConfig({ tailscale, frontendPort, backendPort }));
+  await writeFile(paths.frontendViteConfig, buildFrontendViteConfig(frontendPort));
   await writeFile(paths.frontendEnv, frontendEnv);
   await writeFile(paths.frontendLocalEnv, frontendEnv);
   await writeFile(paths.backendEnv, backendEnv);
@@ -478,7 +458,6 @@ async function writeProjectReadme(projectDir, manifest) {
       appName: manifest.project.name,
       features: manifest.features,
       stackDisplayName: frameworkMetadata.displayName,
-      tailscale: manifest.network?.tailscale ?? false,
       frontendPort: manifest.ports?.frontend ?? 5173,
       backendPort: manifest.ports?.backend ?? 3000,
       databaseProvider: manifest.database?.provider ?? "postgres"
@@ -529,7 +508,6 @@ export async function scaffoldProject({
   shadcn,
   install,
   git,
-  tailscale = false,
   frontendPort = 5173,
   backendPort = 3000,
   databaseProvider = "postgres",
@@ -555,7 +533,6 @@ export async function scaffoldProject({
     databaseProvider
   });
   await configureProjectSettings(projectDir, {
-    tailscale,
     frontendPort,
     backendPort,
     databaseProvider
@@ -566,7 +543,6 @@ export async function scaffoldProject({
     appName: appDisplayName,
     packageName,
     featureIds: selectedFeatureIds,
-    tailscale,
     frontendPort,
     backendPort,
     databaseProvider

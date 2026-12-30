@@ -8,7 +8,6 @@ export function buildProjectReadme({
   appName,
   features,
   stackDisplayName,
-  tailscale = false,
   frontendPort = 5173,
   backendPort = 3000,
   databaseProvider = "postgres"
@@ -30,9 +29,6 @@ export function buildProjectReadme({
 
   const setupNotes = features.flatMap((id) => featureRegistry[id]?.setupNotes ?? []);
   const postgres = databaseProvider === "postgres";
-  const networkNote = tailscale
-    ? "\nVite listens on all interfaces for Tailscale access and proxies `/api` to the local backend. Use a trusted network.\n"
-    : "";
 
   return `# ${appName}
 
@@ -49,7 +45,7 @@ bun run dev
 \`\`\`
 
 Open [the app](http://localhost:${frontendPort}) and check for **Backend reachable** and a connected database. [View the API response](http://localhost:${backendPort}/api/v1/example/status).
-${networkNote}
+
 ## Where to start
 
 - \`frontend/src/components/home-page.tsx\` loads the starter status.

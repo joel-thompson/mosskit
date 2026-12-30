@@ -21,7 +21,6 @@ export function createProjectManifest({
   appName,
   packageName,
   featureIds,
-  tailscale,
   frontendPort,
   backendPort,
   databaseProvider
@@ -43,9 +42,6 @@ export function createProjectManifest({
     templateVersion: frameworkMetadata.templateVersion,
     packageManager: frameworkMetadata.packageManager,
     runtime: frameworkMetadata.runtime,
-    network: {
-      tailscale
-    },
     ports: {
       frontend: frontendPort,
       backend: backendPort

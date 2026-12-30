@@ -35,7 +35,7 @@ Run `bun run test`, `bun run typecheck`, `bun run lint`, or `bun run build` from
 ## Customize the scaffold
 
 - **Clerk and shadcn/ui:** pass `--auth`, `--shadcn`, or both. For Clerk, fill in the keys in `frontend/.env` and `backend/.env`. Keep the secret key on the backend.
-- **SQLite instead of Docker:** pass `--tailscale --sqlite` and skip `db:start`. Tailscale mode binds Vite to all network interfaces and proxies `/api` to the backend. Use it on a trusted network.
+- **SQLite instead of PostgreSQL:** pass `--sqlite` to use a local file. You can skip Docker and `bun run db:start`.
 - **Custom ports:** pass `--frontend-port 5174 --backend-port 3001` if the defaults are busy.
 
 To inspect or extend an existing app, run these from the directory containing `mosskit.json`. Commit your changes before using `add`: it replaces starter files and regenerates the README.

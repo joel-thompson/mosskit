@@ -95,7 +95,6 @@ function parseCreateArgs(argv) {
 
   return {
     destination: positional[0],
-    tailscale: parseBooleanFlag(argv, "tailscale"),
     frontendPort: parsePortFlag(argv, "frontend-port"),
     backendPort: parsePortFlag(argv, "backend-port"),
     sqlite: parseBooleanFlag(argv, "sqlite"),
@@ -130,11 +129,9 @@ Usage:
 Create options:
   --auth           Include Clerk authentication
   --no-auth        Skip Clerk authentication
-  --tailscale      Configure Vite for Tailscale local-network access
-  --no-tailscale   Skip Tailscale local-network configuration
   --frontend-port <port>  Frontend dev server port (default: 5173)
   --backend-port <port>   Backend dev server port (default: 3000)
-  --sqlite         Use a local SQLite file database with Tailscale mode
+  --sqlite         Use a local SQLite file instead of PostgreSQL
   --no-sqlite      Use PostgreSQL
   --shadcn         Include shadcn/ui starter components
   --no-shadcn      Skip shadcn/ui starter components
@@ -168,12 +165,6 @@ async function promptForCreateOptions(parsed) {
 
     const appDisplayName = path.basename(destination);
 
-    const tailscale =
-      parsed.tailscale ??
-      (parsed.yes
-        ? false
-        : /^y(es)?$/i.test(await rl.question("Use Tailscale local-network setup? (y/N) ")));
-
     const frontendPort =
       parsed.frontendPort ??
       (parsed.yes
@@ -186,16 +177,11 @@ async function promptForCreateOptions(parsed) {
         ? 3000
         : parsePort((await rl.question("Backend port? (3000) ")) || "3000", "Backend port"));
 
-    if (!tailscale && parsed.sqlite === true) {
-      throw new Error("--sqlite can only be used with --tailscale.");
-    }
-
     const sqlite =
-      tailscale &&
-      (parsed.sqlite ??
-        (parsed.yes
-          ? false
-          : /^y(es)?$/i.test(await rl.question("Use a local SQLite file instead of PostgreSQL? (y/N) "))));
+      parsed.sqlite ??
+      (parsed.yes
+        ? false
+        : /^y(es)?$/i.test(await rl.question("Use a local SQLite file instead of PostgreSQL? (y/N) ")));
 
     const auth =
       parsed.auth ??
@@ -218,7 +204,6 @@ async function promptForCreateOptions(parsed) {
     return {
       destination,
       appDisplayName,
-      tailscale,
       frontendPort,
       backendPort,
       databaseProvider: sqlite ? "sqlite" : "postgres",
@@ -311,7 +296,6 @@ async function runInfo() {
   console.log(`Template version: ${manifest.templateVersion}`);
   console.log(`Package manager: ${manifest.packageManager}`);
   console.log(`Runtime: ${manifest.runtime}`);
-  console.log(`Tailscale: ${manifest.network?.tailscale ? "enabled" : "disabled"}`);
   console.log(`Frontend port: ${manifest.ports?.frontend ?? 5173}`);
   console.log(`Backend port: ${manifest.ports?.backend ?? 3000}`);
   console.log(`Database: ${manifest.database?.provider ?? "postgres"}`);

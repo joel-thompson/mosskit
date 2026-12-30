@@ -136,13 +136,6 @@ async function runDevCheck(appDir, manifest) {
           (body) => validStatus(body, manifest)
         );
 
-        if (manifest.network?.tailscale) {
-          await waitForSuccessfulResponse(
-            `http://127.0.0.1:${manifest.ports.frontend}/api/v1/example/status`,
-            (body) => body.includes('"success":true')
-          );
-        }
-
         child.kill("SIGINT");
       } catch (error) {
         finish(() => {
@@ -296,10 +289,7 @@ try {
   await verifyScenario(tempDir, "full-app", ["--auth", "--shadcn"]);
   await verifyScenario(tempDir, "base-add-auth-app", [], [["add", "auth"]]);
   await verifyScenario(tempDir, "base-add-shadcn-app", [], [["add", "shadcn"]]);
-  await verifyScenario(tempDir, "tailscale-sqlite-app", [
-    "--tailscale",
-    "--sqlite",
-  ]);
+  await verifyScenario(tempDir, "sqlite-app", ["--sqlite"]);
   log(`\nGenerated app verification passed.`);
   log(`Workspace: ${tempDir}`);
 } finally {

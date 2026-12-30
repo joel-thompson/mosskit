@@ -135,7 +135,7 @@ test("scaffolds the base preset with a manifest", async () => {
     assert.equal(rootPackage.name, "base-app");
     assert.deepEqual(manifest.features, []);
     assert.equal(manifest.framework.name, "mosskit");
-    assert.deepEqual(manifest.network, { tailscale: false });
+    assert.equal(manifest.network, undefined);
     assert.deepEqual(manifest.ports, { frontend: 5173, backend: 3000 });
     assert.deepEqual(manifest.database, { provider: "postgres" });
     assert.equal(frontendPackage.dependencies["@clerk/react"], undefined);
@@ -165,9 +165,8 @@ test("scaffolds the base preset with a manifest", async () => {
   }
 });
 
-test("scaffolds a Tailscale app with custom ports", async () => {
-  const app = await scaffoldApp("tailscale-app", [
-    "--tailscale",
+test("scaffolds a local app with custom ports", async () => {
+  const app = await scaffoldApp("custom-ports-app", [
     "--frontend-port",
     "5174",
     "--backend-port",
@@ -181,17 +180,15 @@ test("scaffolds a Tailscale app with custom ports", async () => {
     const frontendLocalEnv = await readFile(path.join(app.targetDir, "frontend/.env"), "utf8");
     const backendEnv = await readFile(path.join(app.targetDir, "backend/.env.example"), "utf8");
     const readme = await readFile(path.join(app.targetDir, "README.md"), "utf8");
-    await runCli(["info"], app.targetDir);
+    const info = await runCli(["info"], app.targetDir);
 
-    assert.deepEqual(manifest.network, { tailscale: true });
+    assert.match(info.stdout, /Frontend port: 5174/);
+    assert.match(info.stdout, /Backend port: 3001/);
     assert.deepEqual(manifest.ports, { frontend: 5174, backend: 3001 });
     assert.deepEqual(manifest.database, { provider: "postgres" });
-    assert.match(frontendViteConfig, /host: "0\.0\.0\.0"/);
     assert.match(frontendViteConfig, /port: 5174/);
-    assert.match(frontendViteConfig, /strictPort: true/);
-    assert.match(frontendViteConfig, /allowedHosts: \["\.ts\.net"\]/);
-    assert.match(frontendViteConfig, /target: "http:\/\/127\.0\.0\.1:3001"/);
-    assert.equal(frontendEnv, "VITE_API_URL=\n");
+    assert.doesNotMatch(frontendViteConfig, /host:|allowedHosts:|proxy:/);
+    assert.equal(frontendEnv, "VITE_API_URL=http://localhost:3001\n");
     assert.equal(frontendLocalEnv, frontendEnv);
     assert.equal(
       backendEnv,
@@ -199,14 +196,13 @@ test("scaffolds a Tailscale app with custom ports", async () => {
     );
     assert.match(readme, /http:\/\/localhost:5174/);
     assert.match(readme, /http:\/\/localhost:3001/);
-    assert.match(readme, /proxies `\/api`/);
   } finally {
     await app.cleanup();
   }
 });
 
-test("scaffolds a Tailscale SQLite app", async () => {
-  const app = await scaffoldApp("sqlite-app", ["--tailscale", "--sqlite"]);
+test("scaffolds a SQLite app without Docker", async () => {
+  const app = await scaffoldApp("sqlite-app", ["--sqlite"]);
 
   try {
     const manifest = await readJson(path.join(app.targetDir, "mosskit.json"));
@@ -222,6 +218,8 @@ test("scaffolds a Tailscale SQLite app", async () => {
     const gitignore = await readFile(path.join(app.targetDir, ".gitignore"), "utf8");
 
     assert.deepEqual(manifest.database, { provider: "sqlite" });
+    const frontendEnv = await readFile(path.join(app.targetDir, "frontend/.env"), "utf8");
+    assert.equal(frontendEnv, "VITE_API_URL=http://localhost:3000\n");
     assert.equal(await exists(path.join(app.targetDir, "backend/compose.yaml")), false);
     assert.equal(backendPackage.dependencies.postgres, undefined);
     assert.equal(
@@ -263,8 +261,8 @@ test("rejects invalid create flags", async () => {
     );
 
     await assertCliRejects(
-      [path.join(tempDir, "bad-sqlite"), "--yes", "--no-install", "--no-git", "--sqlite"],
-      /--sqlite can only be used with --tailscale/
+      [path.join(tempDir, "bad-backend-port"), "--yes", "--no-install", "--no-git", "--backend-port", "65536"],
+      /--backend-port must be an integer/
     );
   } finally {
     await rm(tempDir, { force: true, recursive: true });
@@ -306,7 +304,6 @@ test("info and features read the manifest", async () => {
     assert.deepEqual(manifest.features, ["auth"]);
     assert.match(info.stdout, /MossKit project/);
     assert.match(info.stdout, /Features: auth/);
-    assert.match(info.stdout, /Tailscale: disabled/);
     assert.match(info.stdout, /Frontend port: 5173/);
     assert.match(info.stdout, /Backend port: 3000/);
     assert.match(info.stdout, /Database: postgres/);
