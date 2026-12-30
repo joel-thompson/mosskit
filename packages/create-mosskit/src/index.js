@@ -4,7 +4,7 @@ import path from "node:path";
 import process from "node:process";
 import readline from "node:readline/promises";
 import { addFeatureToProject, scaffoldProject } from "./scaffold.js";
-import { listFeatures, getFeature, isFeatureSupported } from "./features.js";
+import { listFeatures } from "./features.js";
 import { readProjectManifest } from "./manifest.js";
 import { frameworkMetadata } from "./metadata.js";
 
@@ -251,14 +251,6 @@ async function runAdd(argv) {
     throw new Error("Missing feature id. Usage: create-mosskit add <feature>");
   }
 
-  if (!isFeatureSupported(parsed.featureId)) {
-    throw new Error(
-      `Unsupported feature "${parsed.featureId}". Available features: ${listFeatures()
-        .map((feature) => feature.id)
-        .join(", ")}`
-    );
-  }
-
   const result = await addFeatureToProject({
     projectDir: process.cwd(),
     featureId: parsed.featureId,
@@ -270,7 +262,7 @@ async function runAdd(argv) {
     return;
   }
 
-  console.log(`Added feature "${getFeature(parsed.featureId).displayName}" to this app.`);
+  console.log(`Added feature "${result.feature.displayName}" to this app.`);
   if (!parsed.install) {
     console.log("Run `bun install` to install any new dependencies.");
   }

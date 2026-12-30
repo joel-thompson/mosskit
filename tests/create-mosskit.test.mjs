@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import {
   databaseDependencyVersions,
   templateDependencyVersions as versions
@@ -32,7 +32,7 @@ function shellQuote(value) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-async function runCli(args, cwd = repoRoot) {
+async function runCli(args, cwd = repoRoot, cli = cliPath) {
   const captureDir = await mkdtemp(path.join(os.tmpdir(), "mosskit-cli-"));
   const stdoutPath = path.join(captureDir, "stdout");
   const stderrPath = path.join(captureDir, "stderr");
@@ -41,7 +41,7 @@ async function runCli(args, cwd = repoRoot) {
     shellQuote(cwd),
     "&&",
     shellQuote(process.execPath),
-    shellQuote(cliPath),
+    shellQuote(cli),
     ...args.map(shellQuote),
     ">",
     shellQuote(stdoutPath),
@@ -447,6 +447,66 @@ test("adding a feature preserves an existing app's dependency versions", async (
   } finally {
     await app.cleanup();
   }
+});
+
+test("fresh and incremental feature combinations produce the same files", async (t) => {
+  for (const flags of [[], ["--sqlite"]]) {
+    const fresh = await scaffoldApp("same-app", [...flags, "--auth", "--shadcn"]);
+    t.after(fresh.cleanup);
+    const expected = await snapshotFiles(fresh.targetDir);
+    for (const order of [["auth", "shadcn"], ["shadcn", "auth"]]) {
+      const app = await scaffoldApp("same-app", flags);
+      t.after(app.cleanup);
+      for (const id of order) await runCli(["add", id], app.targetDir);
+      assert.deepEqual(await snapshotFiles(app.targetDir), expected);
+    }
+  }
+});
+
+test("add auth preserves existing keys, local settings and the SQLite driver", async (t) => {
+  const app = await scaffoldApp("configured", ["--sqlite"]);
+  t.after(app.cleanup);
+  const backend = path.join(app.targetDir, "backend");
+  const pkgFile = path.join(backend, "package.json");
+  const pkg = await readJson(pkgFile);
+  pkg.dependencies["@libsql/client"] = "0.17.0";
+  await writeFile(pkgFile, JSON.stringify(pkg));
+  const env = path.join(backend, ".env");
+  const original = "export CLERK_SECRET_KEY = local-value\n# CLERK_PUBLISHABLE_KEY=pk_test_replace_me";
+  await writeFile(env, original);
+  const example = path.join(app.targetDir, "frontend/.env.example");
+  await writeFile(example, "VITE_CLERK_PUBLISHABLE_KEY=custom\n");
+  await rm(path.join(app.targetDir, "frontend/.env"));
+
+  await runCli(["add", "auth"], app.targetDir);
+  assert.equal(await readFile(env, "utf8"), original + "\nCLERK_PUBLISHABLE_KEY=pk_test_replace_me\n");
+  assert.equal(await readFile(example, "utf8"), "VITE_CLERK_PUBLISHABLE_KEY=custom\n");
+  assert.equal(await exists(path.join(app.targetDir, "frontend/.env")), false);
+  const updated = await readJson(pkgFile);
+  assert.equal(updated.dependencies["@libsql/client"], "0.17.0");
+  assert.equal(updated.dependencies.postgres, undefined);
+});
+
+test("a missing overlay fails before create or add writes files", async (t) => {
+  const app = await scaffoldApp("existing");
+  t.after(app.cleanup);
+  const temp = path.dirname(app.targetDir);
+  const copy = path.join(temp, "cli");
+  const source = path.dirname(cliPath);
+  await cp(source, path.join(copy, "src"), { recursive: true });
+  await cp(path.join(source, "../package.json"), path.join(copy, "package.json"));
+  await cp(path.join(repoRoot, "templates"), path.join(copy, "templates"), { recursive: true });
+  await rm(path.join(copy, "templates/features/shadcn"), { recursive: true });
+  const cli = path.join(copy, "src/index.js");
+  const before = await snapshotFiles(app.targetDir);
+  const missing = (error) => /Missing template directory: features\/shadcn/.test(error.stderr);
+  await assert.rejects(runCli(["add", "shadcn"], app.targetDir, cli), missing);
+  assert.deepEqual(await snapshotFiles(app.targetDir), before);
+  await assert.rejects(
+    runCli(["new-app", "--yes", "--no-install", "--no-git", "--auth", "--shadcn"], temp, cli),
+    missing
+  );
+  assert.equal(await exists(path.join(temp, "new-app")), false);
 });
 
 test("add is idempotent for auth", async () => {

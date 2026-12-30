@@ -1,14 +1,12 @@
 import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathExists, templateDirectory } from "./templates.js";
 import { spawn } from "node:child_process";
 import { buildProjectReadme, buildRailwayDeploymentReadme } from "./readme.js";
-import { applyTemplateVersions, mergeDependencySet } from "./dependency-versions.js";
-import { getFeature, isFeatureSupported, listFeatures, normalizeFeatureIds } from "./features.js";
+import { applyTemplateVersions } from "./dependency-versions.js";
+import { getFeature, normalizeFeatureIds, prepareFeatures } from "./features.js";
 import { createProjectManifest, enableManifestFeature, readProjectManifest, writeProjectManifest } from "./manifest.js";
 import { frameworkMetadata } from "./metadata.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function getFeatureIdsFromOptions({ auth = false, shadcn = false, featureIds = [] }) {
   const selected = [...featureIds];
@@ -22,26 +20,6 @@ function getFeatureIdsFromOptions({ auth = false, shadcn = false, featureIds = [
   }
 
   return normalizeFeatureIds(selected);
-}
-
-async function getTemplateRoot() {
-  const packagedTemplates = path.resolve(__dirname, "..", "templates");
-  const workspaceTemplates = path.resolve(__dirname, "..", "..", "..", "templates");
-
-  if (await pathExists(packagedTemplates)) {
-    return packagedTemplates;
-  }
-
-  return workspaceTemplates;
-}
-
-async function pathExists(targetPath) {
-  try {
-    await stat(targetPath);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function toPackageName(value) {
@@ -159,7 +137,7 @@ function getProjectPaths(projectDir) {
   };
 }
 
-async function syncProjectPackageJson(projectDir, { featureIds, packageName, databaseProvider = "postgres" }) {
+async function syncProjectPackageJson(projectDir, { packageName, databaseProvider = "postgres" }) {
   const paths = getProjectPaths(projectDir);
 
   const manifests = applyTemplateVersions(
@@ -169,7 +147,6 @@ async function syncProjectPackageJson(projectDir, { featureIds, packageName, dat
       backend: await readJson(paths.backendPackage),
       shared: await readJson(paths.sharedPackage)
     },
-    featureIds,
     { databaseProvider }
   );
 
@@ -204,26 +181,6 @@ async function appendUniqueLines(filePath, lines) {
   }
 
   await writeFile(filePath, `${existingContent.trimEnd()}\n${nextLines.join("\n")}\n`);
-}
-
-async function syncProjectEnvExamples(projectDir, featureIds) {
-  const paths = getProjectPaths(projectDir);
-
-  for (const featureId of featureIds) {
-    const feature = getFeature(featureId);
-    if (!feature) {
-      continue;
-    }
-
-    await appendUniqueLines(paths.frontendEnv, feature.envExamples.frontend);
-    if (await pathExists(paths.frontendLocalEnv)) {
-      await appendUniqueLines(paths.frontendLocalEnv, feature.envExamples.frontend);
-    }
-    await appendUniqueLines(paths.backendEnv, feature.envExamples.backend);
-    if (await pathExists(paths.backendLocalEnv)) {
-      await appendUniqueLines(paths.backendLocalEnv, feature.envExamples.backend);
-    }
-  }
 }
 
 function buildFrontendViteConfig(frontendPort) {
@@ -404,32 +361,6 @@ async function configureProjectSettings(projectDir, { frontendPort, backendPort,
   }
 }
 
-async function copyDirectoryContents(sourceDir, targetDir) {
-  const entries = await readdir(sourceDir, { withFileTypes: true });
-
-  for (const entry of entries) {
-    await cp(path.join(sourceDir, entry.name), path.join(targetDir, entry.name), {
-      recursive: true
-    });
-  }
-}
-
-async function applyFeatureOverlays(projectDir, featureIds) {
-  const templateRoot = await getTemplateRoot();
-
-  for (const featureId of featureIds) {
-    const feature = getFeature(featureId);
-    if (!feature) {
-      continue;
-    }
-
-    const overlayDirectory = path.join(templateRoot, "features", feature.overlayDirectory);
-    if (await pathExists(overlayDirectory)) {
-      await copyDirectoryContents(overlayDirectory, projectDir);
-    }
-  }
-}
-
 async function runCommand(command, args, cwd) {
   await new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -495,16 +426,6 @@ function buildTokenMap({ appDisplayName, packageName }) {
   };
 }
 
-function ensureFeatureIsSupported(featureId) {
-  if (!isFeatureSupported(featureId)) {
-    throw new Error(
-      `Unsupported feature "${featureId}". Available features: ${listFeatures()
-        .map((feature) => feature.id)
-        .join(", ")}`
-    );
-  }
-}
-
 export async function scaffoldProject({
   destination,
   appDisplayName,
@@ -518,7 +439,8 @@ export async function scaffoldProject({
   featureIds = []
 }) {
   const selectedFeatureIds = getFeatureIdsFromOptions({ auth, shadcn, featureIds });
-  const templateRoot = await getTemplateRoot();
+  const base = await templateDirectory("base");
+  const applyFeatures = await prepareFeatures(selectedFeatureIds);
   const projectDir = path.resolve(destination);
   const packageName = toPackageName(path.basename(projectDir));
 
@@ -536,12 +458,10 @@ export async function scaffoldProject({
   });
 
   await ensureEmptyDirectory(projectDir);
-  await copyDirectoryContents(path.join(templateRoot, "base"), projectDir);
-  await applyFeatureOverlays(projectDir, selectedFeatureIds);
+  await cp(base, projectDir, { recursive: true });
   await applyTokensInDirectory(projectDir, buildTokenMap({ appDisplayName, packageName }));
   await renameGitignoreFiles(projectDir);
   await syncProjectPackageJson(projectDir, {
-    featureIds: selectedFeatureIds,
     packageName,
     databaseProvider
   });
@@ -550,7 +470,7 @@ export async function scaffoldProject({
     backendPort,
     databaseProvider
   });
-  await syncProjectEnvExamples(projectDir, selectedFeatureIds);
+  await applyFeatures(projectDir);
 
   await writeProjectMetadata(projectDir, manifest);
 
@@ -566,29 +486,16 @@ export async function scaffoldProject({
 }
 
 export async function addFeatureToProject({ projectDir, featureId, install = false }) {
-  ensureFeatureIsSupported(featureId);
+  const feature = getFeature(featureId);
 
   const manifest = await readProjectManifest(projectDir);
   if (manifest.features.includes(featureId)) {
-    return {
-      added: false,
-      manifest,
-      feature: getFeature(featureId)
-    };
+    return { added: false, manifest, feature };
   }
 
   const nextManifest = enableManifestFeature(manifest, featureId);
-
-  await applyFeatureOverlays(projectDir, [featureId]);
-  // Adding a feature must not upgrade the existing app's toolchain or database driver.
-  for (const [workspace, additions] of Object.entries(getFeature(featureId).dependencies)) {
-    const packagePath = path.join(projectDir, workspace, "package.json");
-    const pkg = await readJson(packagePath);
-    pkg.dependencies = mergeDependencySet(pkg.dependencies, additions.dependencies);
-    await writeJson(packagePath, pkg);
-  }
-  await syncProjectEnvExamples(projectDir, [featureId]);
-
+  const applyFeatures = await prepareFeatures([featureId]);
+  await applyFeatures(projectDir);
   await writeProjectMetadata(projectDir, nextManifest);
 
   if (install) {
@@ -598,6 +505,6 @@ export async function addFeatureToProject({ projectDir, featureId, install = fal
   return {
     added: true,
     manifest: nextManifest,
-    feature: getFeature(featureId)
+    feature
   };
 }

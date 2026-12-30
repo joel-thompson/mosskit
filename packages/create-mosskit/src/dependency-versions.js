@@ -111,7 +111,7 @@ function removeDependencies(dependencies, dependencyNames) {
   return sortEntries(nextDependencies);
 }
 
-export function applyTemplateVersions(manifests, featureIds = [], { databaseProvider = "postgres" } = {}) {
+export function applyTemplateVersions(manifests, { databaseProvider = "postgres" } = {}) {
   const nextManifests = {
     root: {
       ...manifests.root,
@@ -164,24 +164,6 @@ export function applyTemplateVersions(manifests, featureIds = [], { databaseProv
     nextManifests.backend.devDependencies = mergeDependencySet(
       nextManifests.backend.devDependencies,
       databaseDependencyVersions.sqlite.backend.devDependencies
-    );
-  }
-
-  if (featureIds.includes("auth")) {
-    nextManifests.frontend.dependencies = mergeDependencySet(
-      nextManifests.frontend.dependencies,
-      templateDependencyVersions.features.auth.frontend.dependencies
-    );
-    nextManifests.backend.dependencies = mergeDependencySet(
-      nextManifests.backend.dependencies,
-      templateDependencyVersions.features.auth.backend.dependencies
-    );
-  }
-
-  if (featureIds.includes("shadcn")) {
-    nextManifests.frontend.dependencies = mergeDependencySet(
-      nextManifests.frontend.dependencies,
-      templateDependencyVersions.features.shadcn.frontend.dependencies
     );
   }
 
