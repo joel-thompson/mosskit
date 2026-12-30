@@ -1,7 +1,5 @@
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
-CREATE TABLE IF NOT EXISTS starter_messages (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  body TEXT NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT now()
+CREATE TABLE "starter_messages" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"body" text NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL
 );

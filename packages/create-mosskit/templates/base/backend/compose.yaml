@@ -1,14 +1,21 @@
+name: mosskit-__APP_PACKAGE_NAME__
+
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     ports:
-      - "5444:5432"
+      - "127.0.0.1:5444:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: postgres
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
 
 volumes:
   postgres_data:

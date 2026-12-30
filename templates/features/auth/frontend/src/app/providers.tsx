@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from "react";
-import { ClerkProvider } from "@clerk/clerk-react";
+import { ClerkProvider } from "@clerk/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getFrontendEnv } from "@/utils/env";
 

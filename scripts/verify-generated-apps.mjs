@@ -63,6 +63,37 @@ async function waitForSuccessfulResponse(url, validateBody = () => true) {
   throw lastError ?? new Error(`Timed out waiting for a successful response from ${url}`);
 }
 
+function validStatus(body, manifest) {
+  const status = JSON.parse(body);
+  return status.success && (manifest.database.provider !== "sqlite" || status.data.database.connected);
+}
+
+async function runBuiltBackendCheck(appDir, manifest) {
+  const backend = spawn("bun", ["./dist/index.js"], {
+    cwd: path.join(appDir, "backend"),
+    stdio: "inherit"
+  });
+  const exited = new Promise((resolve, reject) => {
+    backend.once("exit", resolve);
+    backend.once("error", reject);
+  });
+
+  try {
+    await Promise.race([
+      waitForSuccessfulResponse(
+        `http://127.0.0.1:${manifest.ports.backend}/api/v1/example/status`,
+        (body) => validStatus(body, manifest)
+      ),
+      exited.then((code) => {
+        throw new Error(`Built backend exited before responding (code ${code})`);
+      })
+    ]);
+  } finally {
+    backend.kill();
+    await exited;
+  }
+}
+
 async function runDevCheck(appDir, manifest) {
   log(`==> Checking root dev orchestration`);
 
@@ -75,6 +106,7 @@ async function runDevCheck(appDir, manifest) {
 
     let sawBackend = false;
     let sawFrontend = false;
+    let checking = false;
     let finished = false;
 
     const finish = (callback) => {
@@ -87,9 +119,10 @@ async function runDevCheck(appDir, manifest) {
     };
 
     const maybeStop = async () => {
-      if (!sawBackend || !sawFrontend) {
+      if (checking || !sawBackend || !sawFrontend) {
         return;
       }
+      checking = true;
 
       try {
         await waitForSuccessfulResponse(`http://127.0.0.1:${manifest.ports.frontend}/`, (body) =>
@@ -100,7 +133,7 @@ async function runDevCheck(appDir, manifest) {
         );
         await waitForSuccessfulResponse(
           `http://127.0.0.1:${manifest.ports.backend}/api/v1/example/status`,
-          (body) => body.includes('"success":true')
+          (body) => validStatus(body, manifest)
         );
 
         if (manifest.network?.tailscale) {
@@ -239,6 +272,9 @@ async function verifyScenario(tempDir, name, createArgs, postCreateArgs = []) {
 
   await runDevCheck(appDir, manifest);
 
+  log(`==> Running lint for ${name}`);
+  await runCommand("bun", ["run", "lint"], appDir);
+
   log(`==> Running typecheck for ${name}`);
   await runCommand("bun", ["run", "typecheck"], appDir);
 
@@ -247,6 +283,9 @@ async function verifyScenario(tempDir, name, createArgs, postCreateArgs = []) {
 
   log(`==> Running build for ${name}`);
   await runCommand("bun", ["run", "build"], appDir);
+
+  log(`==> Checking built backend for ${name}`);
+  await runBuiltBackendCheck(appDir, manifest);
 }
 
 const tempDir = await mkdtemp(path.join(os.tmpdir(), "mosskit-generated-verify-"));

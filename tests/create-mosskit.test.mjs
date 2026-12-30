@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  databaseDependencyVersions,
+  templateDependencyVersions as versions
+} from "../packages/create-mosskit/src/dependency-versions.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -73,14 +77,23 @@ async function assertCliRejects(args, pattern, cwd = repoRoot) {
   assert.fail(`Expected command to fail: ${args.join(" ")}`);
 }
 
+function assertAuthDependencies(frontend, backend) {
+  const auth = versions.features.auth;
+  assert.equal(frontend.dependencies["@clerk/clerk-react"], undefined);
+  assert.equal(backend.dependencies["@hono/clerk-auth"], undefined);
+  assert.equal(frontend.dependencies["@clerk/react"], auth.frontend.dependencies["@clerk/react"]);
+  assert.equal(backend.dependencies["@clerk/hono"], auth.backend.dependencies["@clerk/hono"]);
+}
+
 async function scaffoldApp(name, flags = []) {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "mosskit-test-"));
   const targetDir = path.join(tempDir, name);
 
-  await runCli([targetDir, "--yes", "--no-install", "--no-git", ...flags]);
+  const { stdout } = await runCli([targetDir, "--yes", "--no-install", "--no-git", ...flags]);
 
   return {
     targetDir,
+    stdout,
     cleanup: async () => rm(tempDir, { force: true, recursive: true })
   };
 }
@@ -125,8 +138,12 @@ test("scaffolds the base preset with a manifest", async () => {
     assert.deepEqual(manifest.network, { tailscale: false });
     assert.deepEqual(manifest.ports, { frontend: 5173, backend: 3000 });
     assert.deepEqual(manifest.database, { provider: "postgres" });
-    assert.equal(frontendPackage.dependencies["@clerk/clerk-react"], undefined);
-    assert.equal(backendPackage.dependencies.postgres, "^3.4.7");
+    assert.equal(frontendPackage.dependencies["@clerk/react"], undefined);
+    assert.equal(backendPackage.dependencies.postgres, versions.backend.dependencies.postgres);
+    assert.deepEqual(rootPackage.overrides, versions.root.overrides);
+    const journal = await readJson(path.join(app.targetDir, "backend/drizzle/meta/_journal.json"));
+    assert.equal(journal.entries[0].tag, "0000_initial");
+    assert.equal(await exists(path.join(app.targetDir, "backend/drizzle/meta/0000_snapshot.json")), true);
     assert.equal(backendPackage.scripts.start, "bun ./dist/index.js");
     assert.match(frontendViteConfig, /port: 5173/);
     assert.doesNotMatch(frontendViteConfig, /allowedHosts/);
@@ -139,6 +156,8 @@ test("scaffolds the base preset with a manifest", async () => {
     assert.equal(backendLocalEnv, backendEnv);
     assert.equal(await exists(path.join(app.targetDir, "frontend/components.json")), false);
     assert.match(readme, /deploy\/railway\/README\.md/);
+    assert.match(app.stdout, /bun install\s+bun run db:start\s+bun run db:migrate\s+bun run dev/);
+    assert.match(readme, /bun run db:start\nbun run db:migrate\nbun run dev/);
     assert.match(railwayBackendDockerfile, /COPY tsconfig\.base\.json \.\//);
     assert.match(railwayFrontendDockerfile, /COPY tsconfig\.base\.json \.\//);
   } finally {
@@ -205,7 +224,11 @@ test("scaffolds a Tailscale SQLite app", async () => {
     assert.deepEqual(manifest.database, { provider: "sqlite" });
     assert.equal(await exists(path.join(app.targetDir, "backend/compose.yaml")), false);
     assert.equal(backendPackage.dependencies.postgres, undefined);
-    assert.equal(backendPackage.dependencies["@libsql/client"], "^0.17.3");
+    assert.equal(
+      backendPackage.dependencies["@libsql/client"],
+      databaseDependencyVersions.sqlite.backend.dependencies["@libsql/client"]
+    );
+    assert.equal(await exists(path.join(app.targetDir, "backend/drizzle/meta")), false);
     assert.equal(rootPackage.scripts["db:start"], undefined);
     assert.equal(rootPackage.scripts["db:stop"], undefined);
     assert.equal(backendPackage.scripts["db:start"], undefined);
@@ -217,6 +240,7 @@ test("scaffolds a Tailscale SQLite app", async () => {
     assert.match(drizzleConfig, /dialect: "sqlite"/);
     assert.match(migration, /id TEXT PRIMARY KEY NOT NULL/);
     assert.doesNotMatch(migration, /CREATE EXTENSION/);
+    assert.match(app.stdout, /bun install\s+bun run db:migrate\s+bun run dev/);
     assert.match(readme, /Drizzle \+ SQLite/);
     assert.doesNotMatch(readme, /bun run db:start/);
     assert.match(agents, /SQLite local file setup/);
@@ -258,8 +282,7 @@ test("scaffolds feature presets and records them in the manifest", async () => {
     const railwayReadme = await readFile(path.join(app.targetDir, "deploy/railway/README.md"), "utf8");
 
     assert.deepEqual(manifest.features, ["auth", "shadcn"]);
-    assert.equal(frontendPackage.dependencies["@clerk/clerk-react"], "^5.58.0");
-    assert.equal(backendPackage.dependencies["@hono/clerk-auth"], "^3.0.3");
+    assertAuthDependencies(frontendPackage, backendPackage);
     assert.match(readme, /mosskit\.json/);
     assert.match(readme, /deploy\/railway\/README\.md/);
     assert.match(railwayReadme, /CLERK_SECRET_KEY/);
@@ -308,8 +331,7 @@ test("add auth updates manifest, env, and dependencies", async () => {
     const railwayReadme = await readFile(path.join(app.targetDir, "deploy/railway/README.md"), "utf8");
 
     assert.deepEqual(manifest.features, ["auth"]);
-    assert.equal(frontendPackage.dependencies["@clerk/clerk-react"], "^5.58.0");
-    assert.equal(backendPackage.dependencies["@hono/clerk-auth"], "^3.0.3");
+    assertAuthDependencies(frontendPackage, backendPackage);
     assert.match(frontendEnv, /VITE_CLERK_PUBLISHABLE_KEY/);
     assert.match(backendEnv, /CLERK_SECRET_KEY/);
     assert.match(railwayReadme, /CLERK_SECRET_KEY/);
@@ -332,6 +354,29 @@ test("add shadcn updates manifest and UI files", async () => {
     assert.equal(frontendPackage.dependencies["class-variance-authority"], "^0.7.1");
     assert.equal(await exists(path.join(app.targetDir, "frontend/components.json")), true);
     assert.equal(await exists(path.join(app.targetDir, "frontend/src/components/ui/button.tsx")), true);
+  } finally {
+    await app.cleanup();
+  }
+});
+
+test("adding a feature preserves an existing app's dependency versions", async () => {
+  const app = await scaffoldApp("existing-app");
+
+  try {
+    const rootPath = path.join(app.targetDir, "package.json");
+    const frontendPath = path.join(app.targetDir, "frontend/package.json");
+    const root = await readJson(rootPath);
+    const frontend = await readJson(frontendPath);
+    root.devDependencies.typescript = "^5.9.3";
+    delete root.overrides;
+    frontend.devDependencies.vite = "^7.2.6";
+    await writeFile(rootPath, JSON.stringify(root));
+    await writeFile(frontendPath, JSON.stringify(frontend));
+
+    await runCli(["add", "shadcn"], app.targetDir);
+
+    assert.deepEqual(await readJson(rootPath), root);
+    assert.deepEqual((await readJson(frontendPath)).devDependencies, frontend.devDependencies);
   } finally {
     await app.cleanup();
   }

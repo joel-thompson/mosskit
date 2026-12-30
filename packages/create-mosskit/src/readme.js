@@ -28,104 +28,45 @@ export function buildProjectReadme({
     }
   }
 
-  const envSteps = [
-    "Copy `frontend/.env.example` to `frontend/.env`.",
-    "Copy `backend/.env.example` to `backend/.env`."
-  ];
-
-  for (const featureId of features) {
-    const feature = featureRegistry[featureId];
-    if (feature) {
-      envSteps.push(...feature.setupNotes);
-    }
-  }
-
-  const localCommands =
-    databaseProvider === "sqlite"
-      ? `bun install
-bun run db:migrate
-bun run dev`
-      : `bun install
-bun run db:start
-bun run dev`;
-
-  const usefulCommands =
-    databaseProvider === "sqlite"
-      ? `bun run dev
-bun run build
-bun run test
-bun run lint
-bun run typecheck
-bun run db:migrate
-bun run db:studio`
-      : `bun run dev
-bun run build
-bun run test
-bun run lint
-bun run typecheck
-bun run db:start
-bun run db:migrate`;
-
+  const setupNotes = features.flatMap((id) => featureRegistry[id]?.setupNotes ?? []);
+  const postgres = databaseProvider === "postgres";
   const networkNote = tailscale
-    ? "- The frontend dev server is configured for Tailscale hosts and proxies `/api` to the local backend.\n"
+    ? "\nVite listens on all interfaces for Tailscale access and proxies `/api` to the local backend. Use a trusted network.\n"
     : "";
 
   return `# ${appName}
 
-This project was generated with ${stackDisplayName}.
+Generated with ${stackDisplayName}: ${selectedFeatures.join(", ")}.
 
-## Included
+## Run locally
 
-${selectedFeatures.map((feature) => `- ${feature}`).join("\n")}
+Use Bun and a current Node.js LTS${postgres ? " with Docker Compose v2 running" : ""}. The CLI creates \`frontend/.env\` and \`backend/.env\`. After cloning, copy each workspace's \`.env.example\` to \`.env\` if missing.${setupNotes.length ? " " + setupNotes.join(" ") : ""}
 
-## Local Development
-
-\`\`\`bash
-${localCommands}
+\`\`\`sh
+bun install
+${postgres ? "bun run db:start\n" : ""}bun run db:migrate
+bun run dev
 \`\`\`
 
-The frontend runs on \`http://localhost:${frontendPort}\`.
-The backend runs on \`http://localhost:${backendPort}\`.
+Open [the app](http://localhost:${frontendPort}) and check for **Backend reachable** and a connected database. [View the API response](http://localhost:${backendPort}/api/v1/example/status).
 ${networkNote}
+## Where to start
 
-## Environment Setup
+- \`frontend/src/components/home-page.tsx\` loads the starter status.
+- \`backend/src/routes/example.ts\` handles the request. Edit \`backend/src/db/schema.ts\` to change the database schema.
+- \`shared/src/validation/\` contains the Zod schemas used to validate responses.
 
-${envSteps.map((step) => `- ${step}`).join("\n")}
+## Commands
 
-## Useful Commands
+Run these from the app root:
 
-\`\`\`bash
-${usefulCommands}
-\`\`\`
+- \`bun run test\`, \`bun run lint\`, \`bun run typecheck\` — check all workspaces.
+- \`bun run build\` — build the API and frontend.
+- \`bun run db:studio\` — inspect the database.${postgres ? "\n- `bun run db:stop` — stop PostgreSQL and keep its data." : ""}
 
-## App Management
+MossKit reads \`mosskit.json\` for project settings. Run \`bunx @joelthompson/create-mosskit features\` to see available features. Commit changes before using \`add <feature> --install\`; it replaces starter files and regenerates this README.
 
-This app includes \`mosskit.json\`, which is used by MossKit app-management commands.
-
-From the app root you can run:
-
-\`\`\`bash
-bunx @joelthompson/create-mosskit info
-bunx @joelthompson/create-mosskit features
-bunx @joelthompson/create-mosskit add auth
-bunx @joelthompson/create-mosskit add shadcn
-\`\`\`
-
-## Example Tests
-
-- Frontend example tests live in \`frontend/src/**/*.test.ts?(x)\`
-- Backend example tests live in \`backend/src/**/*.test.ts\`
-- Shared example tests live in \`shared/src/**/*.test.ts\`
-
-## Deployment Examples
-
-- Railway deployment examples live in \`deploy/railway/\`
-- Start with \`deploy/railway/README.md\` for the split frontend/backend Railway setup
-
-## Notes
-
-- Deployment platform choice is still up to you. Railway examples are included as optional reference material.
-- The starter proves the stack with a minimal typed frontend/backend flow and seeded example tests.
+${postgres ? "For an optional deployment example, see [Railway setup](deploy/railway/README.md)." : "The [Railway example](deploy/railway/README.md) assumes PostgreSQL, not this local SQLite setup."}
 `;
 }
 

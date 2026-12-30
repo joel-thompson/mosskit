@@ -3,9 +3,8 @@ import { AppProviders } from "@/app/providers";
 import { HomePage } from "./home-page";
 
 test("renders the starter shell and backend status", async () => {
-  globalThis.fetch = vi.fn().mockResolvedValue({
-    ok: true,
-    json: async () => ({
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
       success: true,
       data: {
         message: "Backend reachable",
@@ -15,7 +14,7 @@ test("renders the starter shell and backend status", async () => {
         }
       }
     })
-  }) as typeof fetch;
+  );
 
   render(
     <AppProviders>

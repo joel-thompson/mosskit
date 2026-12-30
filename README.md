@@ -1,69 +1,54 @@
 # MossKit
 
-MossKit is a Bun-first starter generator for full-stack apps. It gives you a Vite + React frontend, Hono backend, Drizzle database layer, and shared TypeScript contracts in one monorepo.
+MossKit generates a full-stack TypeScript app in a Bun workspace. You get a React page that calls a Hono API, checks a real database connection, and validates the response with a shared Zod schema. The code is yours to edit; the app doesn't depend on MossKit at runtime.
 
-Use it when you want sensible local defaults without committing to a deployment platform up front.
+## Run your first app
 
-```bash
-bunx @joelthompson/create-mosskit my-app
-```
+Install [Bun](https://bun.sh/), a current [Node.js LTS](https://nodejs.org/) (24.15+ recommended), Git, and [Docker Compose v2](https://docs.docker.com/compose/install/). Start Docker, then run:
 
-## What You Get
-
-- Bun workspaces with `frontend`, `backend`, and `shared` packages
-- Vite + React with TanStack Router and TanStack Query
-- Hono API with Drizzle and PostgreSQL
-- Shared TypeScript types and Zod schemas
-- Vitest, Oxlint, Prettier, and seeded example tests
-- Docker Compose for local Postgres
-- Tailscale local-network mode with optional SQLite
-- Optional Clerk auth and shadcn/ui overlays
-- Optional Railway example assets in generated apps
-
-## Quickstart
-
-```bash
-bunx @joelthompson/create-mosskit my-app
+```sh
+bunx @joelthompson/create-mosskit my-app --yes
 cd my-app
 bun run db:start
-bun run dev
-```
-
-Frontend runs on `http://localhost:5173`.
-Backend runs on `http://localhost:3000`.
-
-For a Tailscale-ready local app with SQLite instead of Postgres:
-
-```bash
-bunx @joelthompson/create-mosskit my-app --tailscale --sqlite
-cd my-app
 bun run db:migrate
 bun run dev
 ```
 
-## Manage an Existing App
+`--yes` accepts the defaults, installs dependencies, and initializes Git. Omit it for interactive setup.
 
-Generated apps include `mosskit.json`, which MossKit uses for project info and feature management.
+Open [localhost:5173](http://localhost:5173). **Backend reachable** and **Database connected: Yes** confirm the round trip. You can also [inspect the JSON](http://localhost:3000/api/v1/example/status) directly.
 
-```bash
+![Generated MossKit home page showing the API reachable and PostgreSQL connected](docs/images/starter.png)
+
+Stop the dev servers with Ctrl+C. Run `bun run db:stop` to stop PostgreSQL without deleting its data.
+
+## Follow a request
+
+| Workspace | Start here |
+| --- | --- |
+| `frontend/` | [HomePage](templates/base/frontend/src/components/home-page.tsx) uses TanStack Query to load the status. Vite, TanStack Router, and Tailwind handle the app shell. |
+| `backend/` | [The Hono handler](templates/base/backend/src/routes/example.ts) checks the database. Edit [the Drizzle schema](templates/base/backend/src/db/schema.ts) to add tables. |
+| `shared/` | [Zod schemas](templates/base/shared/src/validation/index.ts) and [TypeScript types](templates/base/shared/src/types/index.ts) define the response both sides use. |
+
+Run `bun run test`, `bun run typecheck`, `bun run lint`, or `bun run build` from the app root.
+
+## Customize the scaffold
+
+- **Clerk and shadcn/ui:** pass `--auth`, `--shadcn`, or both. For Clerk, fill in the keys in `frontend/.env` and `backend/.env`. Keep the secret key on the backend.
+- **SQLite instead of Docker:** pass `--tailscale --sqlite` and skip `db:start`. Tailscale mode binds Vite to all network interfaces and proxies `/api` to the backend. Use it on a trusted network.
+- **Custom ports:** pass `--frontend-port 5174 --backend-port 3001` if the defaults are busy.
+
+To inspect or extend an existing app, run these from the directory containing `mosskit.json`. Commit your changes before using `add`: it replaces starter files and regenerates the README.
+
+```sh
 bunx @joelthompson/create-mosskit info
 bunx @joelthompson/create-mosskit features
-bunx @joelthompson/create-mosskit add auth
-bunx @joelthompson/create-mosskit add shadcn
+bunx @joelthompson/create-mosskit add auth --install
+bunx @joelthompson/create-mosskit add shadcn --install
 ```
 
-## Project Shape
+## Working on MossKit
 
-```text
-my-app/
-├── frontend/   # Vite + React app
-├── backend/    # Hono + Drizzle API
-├── shared/     # shared types, schemas, and utilities
-└── mosskit.json
-```
+The [CLI](packages/create-mosskit/src) copies [the base app](templates/base) and applies [feature overlays](templates/features). To try this checkout instead of the npm release, run `node packages/create-mosskit/src/index.js ../my-app --yes` from the repo root.
 
-## Defaults
-
-MossKit chooses local app architecture and tooling for you: Bun, Vite, React, Hono, Drizzle, PostgreSQL, and shared contracts.
-
-You still choose deployment platform, production hosting topology, auth, and whether to include shadcn/ui.
+After editing templates, run `bun run sync:templates`. Run `bun run test` for generator tests or `bun run verify:generated-apps` to install, start, lint, typecheck, test, and build fresh apps.

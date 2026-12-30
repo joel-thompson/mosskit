@@ -1,68 +1,71 @@
 export const templateDependencyVersions = {
   root: {
+    // Drizzle Kit's legacy loader still requests esbuild 0.18 (GHSA-67mh-4wv8-2f99).
+    overrides: { esbuild: "^0.28.2" },
     devDependencies: {
-      oxlint: "^1.59.0",
-      prettier: "^3.8.2",
-      typescript: "^5.9.3"
+      oxlint: "^1.100.0",
+      prettier: "^3.10.3",
+      typescript: "^7.1.2"
     }
   },
   frontend: {
     dependencies: {
-      "@tanstack/react-query": "^5.90.12",
-      "@tanstack/react-router": "^1.140.0",
-      react: "^19.2.3",
-      "react-dom": "^19.2.3",
+      "@tanstack/react-query": "^5.109.0",
+      "@tanstack/react-router": "^1.172.1",
+      react: "^19.3.1",
+      "react-dom": "^19.3.1",
       shared: "workspace:*",
-      tailwindcss: "^4.1.17",
-      zod: "^4.2.0"
+      tailwindcss: "^4.3.5",
+      zod: "^4.6.7"
     },
     devDependencies: {
-      "@tanstack/router-plugin": "^1.140.0",
-      "@tailwindcss/vite": "^4.1.17",
-      "@testing-library/jest-dom": "^6.9.1",
-      "@testing-library/react": "^16.3.2",
-      "@testing-library/user-event": "^14.6.1",
-      "@types/node": "^24.10.2",
-      "@types/react": "^19.2.5",
-      "@types/react-dom": "^19.2.3",
-      "@vitejs/plugin-react": "^5.1.1",
-      jsdom: "^28.1.0",
-      vite: "^7.2.6",
-      vitest: "^4.0.18"
+      "@tanstack/router-plugin": "^1.170.3",
+      "@tailwindcss/vite": "^4.3.5",
+      "@testing-library/dom": "^10.4.2",
+      "@testing-library/jest-dom": "^8.0.0",
+      "@testing-library/react": "^16.3.3",
+      "@testing-library/user-event": "^14.6.15",
+      "@types/node": "^26.6.12",
+      "@types/react": "^19.3.4",
+      "@types/react-dom": "^19.3.0",
+      "@vitejs/plugin-react": "^6.4.0",
+      jsdom: "^31.3.0",
+      vite: "^8.4.6",
+      vitest: "^5.1.2"
     }
   },
   backend: {
     dependencies: {
-      "drizzle-orm": "^0.45.0",
-      hono: "^4.10.7",
-      postgres: "^3.4.7",
+      "drizzle-orm": "^0.45.4",
+      hono: "^5.0.7",
+      postgres: "^4.4.0",
       shared: "workspace:*",
-      zod: "^4.2.0"
+      zod: "^4.6.7"
     },
     devDependencies: {
-      "@types/bun": "latest",
-      "drizzle-kit": "^0.31.8",
-      vitest: "^4.0.18"
+      "@types/bun": "^1.5.0",
+      "drizzle-kit": "^0.31.11",
+      vitest: "^5.1.2"
     }
   },
   shared: {
     dependencies: {
-      zod: "^4.2.0"
+      zod: "^4.6.7"
     },
     devDependencies: {
-      vitest: "^4.0.18"
+      vitest: "^5.1.2"
     }
   },
   features: {
     auth: {
       frontend: {
         dependencies: {
-          "@clerk/clerk-react": "^5.58.0"
+          "@clerk/react": "^6.22.4"
         }
       },
       backend: {
         dependencies: {
-          "@hono/clerk-auth": "^3.0.3"
+          "@clerk/hono": "^1.0.9"
         }
       }
     },
@@ -71,7 +74,7 @@ export const templateDependencyVersions = {
         dependencies: {
           "class-variance-authority": "^0.7.1",
           clsx: "^2.1.1",
-          "tailwind-merge": "^3.4.0"
+          "tailwind-merge": "^3.7.3"
         }
       }
     }
@@ -82,7 +85,7 @@ export const databaseDependencyVersions = {
   sqlite: {
     backend: {
       dependencies: {
-        "@libsql/client": "^0.17.3"
+        "@libsql/client": "^0.18.0"
       },
       devDependencies: {}
     }
@@ -112,6 +115,7 @@ export function applyTemplateVersions(manifests, featureIds = [], { databaseProv
   const nextManifests = {
     root: {
       ...manifests.root,
+      overrides: mergeDependencySet(manifests.root.overrides, templateDependencyVersions.root.overrides),
       devDependencies: mergeDependencySet(
         manifests.root.devDependencies,
         templateDependencyVersions.root.devDependencies

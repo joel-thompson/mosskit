@@ -16,7 +16,7 @@ export async function fetchJson<T>(
   const response = await fetch(`${getFrontendEnv().VITE_API_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
-      ...(options?.headers ?? {})
+      ...options?.headers
     },
     ...options
   });

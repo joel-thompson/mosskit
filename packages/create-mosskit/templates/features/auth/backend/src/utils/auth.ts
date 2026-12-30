@@ -1,4 +1,4 @@
-import { getAuth } from "@hono/clerk-auth";
+import { getAuth } from "@clerk/hono";
 import { HTTPException } from "hono/http-exception";
 import type { Context } from "hono";
 import { isClerkConfigured } from "./auth-middleware";

@@ -257,14 +257,16 @@ async function runCreate(argv) {
   const parsed = parseCreateArgs(argv);
   const options = await promptForCreateOptions(parsed);
   const result = await scaffoldProject(options);
-  const databaseStartStep = options.databaseProvider === "sqlite" ? "  bun run db:migrate\n" : "  bun run db:start\n";
+  const installStep = options.install ? "" : "  bun install\n";
+  const databaseStartStep = options.databaseProvider === "postgres" ? "  bun run db:start\n" : "";
 
   console.log(`
 Created ${frameworkMetadata.displayName} app in ${result.projectDir}
 
 Next steps:
   cd ${options.destination}
-${databaseStartStep}  bun run dev
+${installStep}${databaseStartStep}  bun run db:migrate
+  bun run dev
 `);
 }
 

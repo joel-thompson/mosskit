@@ -1,4 +1,4 @@
-import { clerkMiddleware } from "@hono/clerk-auth";
+import { clerkMiddleware } from "@clerk/hono";
 import type { MiddlewareHandler } from "hono";
 import { getBackendEnv } from "./env";
 

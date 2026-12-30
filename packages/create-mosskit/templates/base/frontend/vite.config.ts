@@ -15,12 +15,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
-      shared: path.resolve(__dirname, "../shared/src/index.ts"),
-      "shared/constants": path.resolve(__dirname, "../shared/src/constants/index.ts"),
-      "shared/types": path.resolve(__dirname, "../shared/src/types/index.ts"),
-      "shared/utils": path.resolve(__dirname, "../shared/src/utils/index.ts"),
-      "shared/validation": path.resolve(__dirname, "../shared/src/validation/index.ts")
+      "@": path.resolve(import.meta.dirname, "./src")
     }
   }
 });

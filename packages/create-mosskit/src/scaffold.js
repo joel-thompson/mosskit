@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { buildProjectReadme, buildRailwayDeploymentReadme } from "./readme.js";
-import { applyTemplateVersions } from "./dependency-versions.js";
+import { applyTemplateVersions, mergeDependencySet } from "./dependency-versions.js";
 import { getFeature, isFeatureSupported, listFeatures, normalizeFeatureIds } from "./features.js";
 import { createProjectManifest, readProjectManifest, writeProjectManifest } from "./manifest.js";
 import { frameworkMetadata } from "./metadata.js";
@@ -181,6 +181,8 @@ async function syncProjectPackageJson(projectDir, { featureIds, packageName, dat
     delete manifests.backend.scripts["db:start"];
     delete manifests.backend.scripts["db:stop"];
     manifests.backend.scripts["db:migrate"] = "drizzle-kit push";
+    // libSQL resolves a platform-specific native module relative to its installed package.
+    manifests.backend.scripts.build += " --external @libsql/client";
   }
 
   await writeJson(paths.rootPackage, manifests.root);
@@ -260,12 +262,7 @@ export default defineConfig({
 ${serverConfig}
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
-      shared: path.resolve(__dirname, "../shared/src/index.ts"),
-      "shared/constants": path.resolve(__dirname, "../shared/src/constants/index.ts"),
-      "shared/types": path.resolve(__dirname, "../shared/src/types/index.ts"),
-      "shared/utils": path.resolve(__dirname, "../shared/src/utils/index.ts"),
-      "shared/validation": path.resolve(__dirname, "../shared/src/validation/index.ts")
+      "@": path.resolve(import.meta.dirname, "./src")
     }
   }
 });
@@ -421,6 +418,7 @@ async function configureProjectSettings(projectDir, { tailscale, frontendPort, b
     await writeFile(paths.backendDrizzleConfig, buildSqliteDrizzleConfig());
     await writeFile(paths.backendInitialMigration, buildSqliteInitialMigration());
     await appendUniqueLines(paths.gitignore, ["backend/*.sqlite", "backend/*.sqlite-*"]);
+    await rm(path.join(projectDir, "backend", "drizzle", "meta"), { recursive: true, force: true });
     await rm(paths.backendCompose, { force: true });
     await configureSqliteAgentsFile(paths.agents);
   }
@@ -602,11 +600,13 @@ export async function addFeatureToProject({ projectDir, featureId, install = fal
   const nextFeatureIds = normalizeFeatureIds([...manifest.features, featureId]);
 
   await applyFeatureOverlays(projectDir, [featureId]);
-  await syncProjectPackageJson(projectDir, {
-    featureIds: nextFeatureIds,
-    packageName: manifest.project.packageName,
-    databaseProvider: manifest.database?.provider ?? "postgres"
-  });
+  // Adding a feature must not upgrade the existing app's toolchain or database driver.
+  for (const [workspace, additions] of Object.entries(getFeature(featureId).dependencies)) {
+    const packagePath = path.join(projectDir, workspace, "package.json");
+    const pkg = await readJson(packagePath);
+    pkg.dependencies = mergeDependencySet(pkg.dependencies, additions.dependencies);
+    await writeJson(packagePath, pkg);
+  }
   await syncProjectEnvExamples(projectDir, [featureId]);
 
   const nextManifest = {

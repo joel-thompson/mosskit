@@ -1,8 +1,8 @@
 import { fetchExampleStatus } from "./api";
 
 test("fetchExampleStatus returns parsed data", async () => {
-  globalThis.fetch = vi.fn().mockResolvedValue({
-    json: async () => ({
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
       success: true,
       data: {
         message: "Backend reachable",
@@ -12,7 +12,7 @@ test("fetchExampleStatus returns parsed data", async () => {
         }
       }
     })
-  }) as typeof fetch;
+  );
 
   await expect(fetchExampleStatus()).resolves.toEqual({
     message: "Backend reachable",

@@ -13,19 +13,19 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "db:start": "docker compose down && docker compose up -d",
+    "db:start": "docker compose up -d --wait",
     "db:stop": "docker compose down"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.0",
-    "hono": "^4.10.7",
-    "postgres": "^3.4.7",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.7",
+    "postgres": "^4.4.0",
     "shared": "workspace:*",
-    "zod": "^4.2.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "drizzle-kit": "^0.31.8",
-    "vitest": "^4.0.18"
+    "@types/bun": "^1.5.0",
+    "drizzle-kit": "^0.31.11",
+    "vitest": "^5.1.2"
   }
 }
