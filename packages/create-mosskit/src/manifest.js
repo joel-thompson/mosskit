@@ -1,5 +1,6 @@
 import path from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
+import { defaultDatabase, getDatabaseProvider } from "./database.js";
 import { listFeatureIds, normalizeFeatureIds } from "./features.js";
 import { defaultPorts, frameworkMetadata, isPort } from "./metadata.js";
 
@@ -29,10 +30,10 @@ function validateManifest(manifest) {
   requireField(Array.isArray(manifest.features) && manifest.features.every((id) => supported.includes(id)), "features");
 
   // The first schema-v1 generators omitted these sections entirely.
-  const { ports = { ...defaultPorts }, database = { provider: "postgres" } } = manifest;
+  const { ports = { ...defaultPorts }, database = { provider: defaultDatabase } } = manifest;
   requireField(isPort(ports?.frontend), "ports.frontend");
   requireField(isPort(ports?.backend), "ports.backend");
-  requireField(["postgres", "sqlite"].includes(database?.provider), "database.provider");
+  getDatabaseProvider(database?.provider);
   return { ...manifest, ports, database };
 }
 

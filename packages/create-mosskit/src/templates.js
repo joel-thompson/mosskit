@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { cp, stat } from "node:fs/promises";
 import path from "node:path";
 
 async function fileInfo(file) {
@@ -18,6 +18,14 @@ const packaged = path.resolve(import.meta.dirname, "../templates");
 const root = await pathExists(packaged)
   ? packaged
   : path.resolve(import.meta.dirname, "../../../templates");
+
+export function copyTemplate(source, destination) {
+  return cp(source, destination, {
+    recursive: true,
+    // Editors can create Vitest caches inside the template workspaces.
+    filter: (file) => path.basename(file) !== "node_modules"
+  });
+}
 
 export async function templateDirectory(...parts) {
   const directory = path.join(root, ...parts);

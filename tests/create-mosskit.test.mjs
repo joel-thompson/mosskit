@@ -139,7 +139,19 @@ test("scaffolds the base preset with a manifest", async () => {
     assert.deepEqual(manifest.ports, { frontend: 5173, backend: 3000 });
     assert.deepEqual(manifest.database, { provider: "postgres" });
     assert.equal(frontendPackage.dependencies["@clerk/react"], undefined);
-    assert.equal(backendPackage.dependencies.postgres, versions.backend.dependencies.postgres);
+    assert.equal(backendPackage.dependencies.postgres, databaseDependencyVersions.postgres.postgres);
+    assert.equal(backendPackage.dependencies["@libsql/client"], undefined);
+    assert.equal(backendPackage.scripts["db:migrate"], "drizzle-kit migrate");
+    assert.match(backendPackage.scripts["db:start"], /docker compose up/);
+    assert.match(rootPackage.scripts["db:stop"], /backend db:stop/);
+    assert.doesNotMatch(backendPackage.scripts.build, /libsql/);
+    assert.equal(await exists(path.join(app.targetDir, "backend/compose.yaml")), true);
+    const config = await readFile(path.join(app.targetDir, "backend/drizzle.config.ts"), "utf8");
+    assert.match(config, /dialect: "postgresql"/);
+    const schema = await readFile(path.join(app.targetDir, "backend/src/db/schema.ts"), "utf8");
+    assert.match(schema, /pgTable/);
+    const agents = await readFile(path.join(app.targetDir, "AGENTS.md"), "utf8");
+    assert.match(agents, /PostgreSQL Docker setup/);
     assert.deepEqual(rootPackage.overrides, versions.root.overrides);
     const journal = await readJson(path.join(app.targetDir, "backend/drizzle/meta/_journal.json"));
     assert.equal(journal.entries[0].tag, "0000_initial");
@@ -225,7 +237,7 @@ test("scaffolds a SQLite app without Docker", async () => {
     assert.equal(backendPackage.dependencies.postgres, undefined);
     assert.equal(
       backendPackage.dependencies["@libsql/client"],
-      databaseDependencyVersions.sqlite.backend.dependencies["@libsql/client"]
+      databaseDependencyVersions.sqlite["@libsql/client"]
     );
     assert.equal(await exists(path.join(app.targetDir, "backend/drizzle/meta")), false);
     assert.equal(rootPackage.scripts["db:start"], undefined);
@@ -233,6 +245,7 @@ test("scaffolds a SQLite app without Docker", async () => {
     assert.equal(backendPackage.scripts["db:start"], undefined);
     assert.equal(backendPackage.scripts["db:stop"], undefined);
     assert.equal(backendPackage.scripts["db:migrate"], "drizzle-kit push");
+    assert.match(backendPackage.scripts.build, /--external @libsql\/client/);
     assert.equal(backendEnv, "PORT=3000\nFRONTEND_URL=http://localhost:5173\nDATABASE_URL=file:./mosskit.sqlite\n");
     assert.match(dbIndex, /@libsql\/client/);
     assert.match(schema, /sqliteTable/);
@@ -381,7 +394,9 @@ test("early v1 manifests default missing settings and preserve extra metadata on
   assert.deepEqual(updated.database, { provider: "postgres" });
   assert.deepEqual(updated.network, manifest.network);
   assert.deepEqual(updated.features, ["auth"]);
-  assert.match(await readFile(path.join(app.targetDir, "README.md"), "utf8"), /localhost:5173/);
+  const readme = await readFile(path.join(app.targetDir, "README.md"), "utf8");
+  assert.match(readme, /localhost:5173/);
+  assert.doesNotMatch(readme, /deploy\/railway/);
 });
 
 test("add auth updates manifest, env, and dependencies", async () => {

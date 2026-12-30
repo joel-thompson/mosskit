@@ -1,7 +1,7 @@
-import { appendFile, cp, readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { pathExists, templateDirectory } from "./templates.js";
+import { copyTemplate, pathExists, templateDirectory } from "./templates.js";
 import { mergeDependencySet, templateDependencyVersions } from "./dependency-versions.js";
 
 export const featureRegistry = {
@@ -66,7 +66,7 @@ async function addMissingKeys(file, examples) {
 }
 
 async function applyFeature(projectDir, feature, overlay) {
-  await cp(overlay, projectDir, { recursive: true });
+  await copyTemplate(overlay, projectDir);
 
   // Never reapply the base toolchain or database versions to an existing app.
   for (const [workspace, additions] of Object.entries(feature.dependencies)) {

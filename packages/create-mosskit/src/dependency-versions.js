@@ -38,7 +38,6 @@ export const templateDependencyVersions = {
     dependencies: {
       "drizzle-orm": "^0.45.4",
       hono: "^5.0.7",
-      postgres: "^4.4.0",
       shared: "workspace:*",
       zod: "^4.6.7"
     },
@@ -82,14 +81,8 @@ export const templateDependencyVersions = {
 };
 
 export const databaseDependencyVersions = {
-  sqlite: {
-    backend: {
-      dependencies: {
-        "@libsql/client": "^0.18.0"
-      },
-      devDependencies: {}
-    }
-  }
+  postgres: { postgres: "^4.4.0" },
+  sqlite: { "@libsql/client": "^0.18.0" }
 };
 
 function sortEntries(record) {
@@ -103,16 +96,8 @@ export function mergeDependencySet(base = {}, overrides = {}) {
   });
 }
 
-function removeDependencies(dependencies, dependencyNames) {
-  const nextDependencies = { ...dependencies };
-  for (const dependencyName of dependencyNames) {
-    delete nextDependencies[dependencyName];
-  }
-  return sortEntries(nextDependencies);
-}
-
-export function applyTemplateVersions(manifests, { databaseProvider = "postgres" } = {}) {
-  const nextManifests = {
+export function applyTemplateVersions(manifests) {
+  return {
     root: {
       ...manifests.root,
       overrides: mergeDependencySet(manifests.root.overrides, templateDependencyVersions.root.overrides),
@@ -155,17 +140,4 @@ export function applyTemplateVersions(manifests, { databaseProvider = "postgres"
       )
     }
   };
-
-  if (databaseProvider === "sqlite") {
-    nextManifests.backend.dependencies = mergeDependencySet(
-      removeDependencies(nextManifests.backend.dependencies, ["postgres"]),
-      databaseDependencyVersions.sqlite.backend.dependencies
-    );
-    nextManifests.backend.devDependencies = mergeDependencySet(
-      nextManifests.backend.devDependencies,
-      databaseDependencyVersions.sqlite.backend.devDependencies
-    );
-  }
-
-  return nextManifests;
 }

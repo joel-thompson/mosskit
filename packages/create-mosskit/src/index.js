@@ -6,6 +6,7 @@ import readline from "node:readline/promises";
 import { addFeatureToProject, scaffoldProject } from "./scaffold.js";
 import { listFeatures } from "./features.js";
 import { readProjectManifest } from "./manifest.js";
+import { getDatabaseProvider } from "./database.js";
 import { frameworkMetadata } from "./metadata.js";
 
 const subcommands = new Set(["create", "add", "info", "features"]);
@@ -233,7 +234,8 @@ async function runCreate(argv) {
   const options = await promptForCreateOptions(parsed);
   const result = await scaffoldProject(options);
   const installStep = options.install ? "" : "  bun install\n";
-  const databaseStartStep = options.databaseProvider === "postgres" ? "  bun run db:start\n" : "";
+  const { start } = getDatabaseProvider(options.databaseProvider);
+  const databaseStartStep = start ? `  ${start}\n` : "";
 
   console.log(`
 Created ${frameworkMetadata.displayName} app in ${result.projectDir}

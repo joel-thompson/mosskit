@@ -11,15 +11,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio",
-    "db:start": "docker compose up -d --wait",
-    "db:stop": "docker compose down"
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.7",
-    "postgres": "^4.4.0",
     "shared": "workspace:*",
     "zod": "^4.6.7"
   },

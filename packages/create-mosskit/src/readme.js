@@ -1,22 +1,14 @@
 import { featureRegistry } from "./features.js";
+import { getDatabaseProvider } from "./database.js";
 
-function hasFeature(features, featureId) {
-  return features.includes(featureId);
-}
-
-export function buildProjectReadme({
-  appName,
-  features,
-  stackDisplayName,
-  frontendPort,
-  backendPort,
-  databaseProvider
-}) {
+export function buildProjectReadme(manifest, hasRailway) {
+  const { features, ports } = manifest;
+  const database = getDatabaseProvider(manifest.database.provider);
   const selectedFeatures = [
     "Bun workspaces",
     "Vite + React",
     "Hono",
-    databaseProvider === "sqlite" ? "Drizzle + SQLite" : "Drizzle + PostgreSQL",
+    `Drizzle + ${database.name}`,
     "shared TypeScript + Zod"
   ];
 
@@ -28,23 +20,25 @@ export function buildProjectReadme({
   }
 
   const setupNotes = features.flatMap((id) => featureRegistry[id]?.setupNotes ?? []);
-  const postgres = databaseProvider === "postgres";
+  const railwayNote = database.railwayCompatible
+    ? "For an optional deployment example, see [Railway setup](deploy/railway/README.md)."
+    : "The [Railway example](deploy/railway/README.md) assumes PostgreSQL, not this local SQLite setup.";
 
-  return `# ${appName}
+  return `# ${manifest.project.name}
 
-Generated with ${stackDisplayName}: ${selectedFeatures.join(", ")}.
+Generated with ${manifest.framework.displayName}: ${selectedFeatures.join(", ")}.
 
 ## Run locally
 
-Use Bun and a current Node.js LTS${postgres ? " with Docker Compose v2 running" : ""}. The CLI creates \`frontend/.env\` and \`backend/.env\`. After cloning, copy each workspace's \`.env.example\` to \`.env\` if missing.${setupNotes.length ? " " + setupNotes.join(" ") : ""}
+Use Bun and a current Node.js LTS${database.start ? " with Docker Compose v2 running" : ""}. The CLI creates \`frontend/.env\` and \`backend/.env\`. After cloning, copy each workspace's \`.env.example\` to \`.env\` if missing.${setupNotes.length ? " " + setupNotes.join(" ") : ""}
 
 \`\`\`sh
 bun install
-${postgres ? "bun run db:start\n" : ""}bun run db:migrate
+${database.start ? database.start + "\n" : ""}bun run db:migrate
 bun run dev
 \`\`\`
 
-Open [the app](http://localhost:${frontendPort}) and check for **Backend reachable** and a connected database. [View the API response](http://localhost:${backendPort}/api/v1/example/status).
+Open [the app](http://localhost:${ports.frontend}) and check for **Backend reachable** and a connected database. [View the API response](http://localhost:${ports.backend}/api/v1/example/status).
 
 ## Where to start
 
@@ -58,17 +52,17 @@ Run these from the app root:
 
 - \`bun run test\`, \`bun run lint\`, \`bun run typecheck\` — check all workspaces.
 - \`bun run build\` — build the API and frontend.
-- \`bun run db:studio\` — inspect the database.${postgres ? "\n- `bun run db:stop` — stop PostgreSQL and keep its data." : ""}
+- \`bun run db:studio\` — inspect the database.${database.start ? "\n- `bun run db:stop` — stop PostgreSQL and keep its data." : ""}
 
 MossKit reads \`mosskit.json\` for project settings. Run \`bunx @joelthompson/create-mosskit features\` to see available features. Commit changes before using \`add <feature> --install\`; it replaces starter files and regenerates this README.
 
-${postgres ? "For an optional deployment example, see [Railway setup](deploy/railway/README.md)." : "The [Railway example](deploy/railway/README.md) assumes PostgreSQL, not this local SQLite setup."}
+${hasRailway ? railwayNote : ""}
 `;
 }
 
-export function buildRailwayDeploymentReadme({ appName, features, databaseProvider }) {
-  const sqlite = databaseProvider === "sqlite";
-  const authEnabled = hasFeature(features, "auth");
+export function buildRailwayDeploymentReadme(manifest) {
+  const database = getDatabaseProvider(manifest.database.provider);
+  const authEnabled = manifest.features.includes("auth");
 
   const backendEnvLines = [
     "- `PORT`: runtime port for the backend service. Railway injects this automatically.",
@@ -97,9 +91,9 @@ export function buildRailwayDeploymentReadme({ appName, features, databaseProvid
     ? "\n## Auth Notes\n\n- Keep the Clerk frontend and backend keys in sync across both Railway services.\n- If the frontend or backend Railway URL changes, update the matching Clerk allowed origins and redirect URLs.\n"
     : "";
 
-  return `# Railway Deployment for ${appName}
+  return `# Railway Deployment for ${manifest.project.name}
 
-${sqlite
+${!database.railwayCompatible
     ? "**This example requires PostgreSQL.** This app uses SQLite. To follow this example, first switch the database driver and Drizzle schema to PostgreSQL and prepare migrations. Changing `DATABASE_URL` alone is not enough."
     : "This directory contains optional Railway deployment examples for the generated MossKit app."}
 
@@ -156,7 +150,7 @@ Notes:
 ${authNotes}
 ## Local Notes
 
-- Local development uses \`bun run dev\` and ${sqlite ? "a local SQLite file" : "PostgreSQL via Docker Compose"}.
+- Local development uses \`bun run dev\` and ${database.local}.
 - These Railway files are examples only; they do not change MossKit's CLI, manifest, or local workflow.
 `;
 }

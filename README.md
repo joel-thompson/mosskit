@@ -50,6 +50,6 @@ bunx @joelthompson/create-mosskit add shadcn --install
 
 ## Working on MossKit
 
-The [CLI](packages/create-mosskit/src) copies [the base app](templates/base) and applies [feature overlays](templates/features). To try this checkout instead of the npm release, run `node packages/create-mosskit/src/index.js ../my-app --yes` from the repo root.
+The [CLI](packages/create-mosskit/src) copies [the base app](templates/base), applies the [database provider](templates/databases), then applies [feature overlays](templates/features). To try this checkout instead of the npm release, run `node packages/create-mosskit/src/index.js ../my-app --yes` from the repo root.
 
 After editing templates, run `bun run sync:templates`. Run `bun run test` for generator tests or `bun run verify:generated-apps` to install, start, lint, typecheck, test, and build fresh apps.
