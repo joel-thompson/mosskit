@@ -267,6 +267,22 @@ test("scaffolds a SQLite app without Docker", async () => {
   }
 });
 
+test("-y is a flag before and after the destination with implicit and explicit create", async (t) => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "mosskit-args-"));
+  t.after(() => rm(cwd, { force: true, recursive: true }));
+  for (const prefix of [[], ["create"]]) {
+    for (const before of [true, false]) {
+      const name = `example-${prefix.length}-${before}`;
+      const args = before ? ["-y", name] : [name, "-y"];
+      await runCli([...prefix, "--frontend-port", "5199", ...args, "--no-git", "--no-install"], cwd);
+      const manifest = await readJson(path.join(cwd, name, "mosskit.json"));
+      assert.equal(manifest.project.name, name);
+      assert.deepEqual(manifest.ports, { frontend: 5199, backend: 3000 });
+    }
+  }
+  assert.equal(await exists(path.join(cwd, "-y")), false);
+});
+
 test("rejects invalid create flags", async () => {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "mosskit-test-"));
 

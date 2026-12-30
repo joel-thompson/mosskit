@@ -9,20 +9,6 @@ import { createProjectManifest, enableManifestFeature, readProjectManifest, writ
 import { applyDatabase, defaultDatabase } from "./database.js";
 import { defaultPorts, frameworkMetadata } from "./metadata.js";
 
-function getFeatureIdsFromOptions({ auth = false, shadcn = false, featureIds = [] }) {
-  const selected = [...featureIds];
-
-  if (auth) {
-    selected.push("auth");
-  }
-
-  if (shadcn) {
-    selected.push("shadcn");
-  }
-
-  return normalizeFeatureIds(selected);
-}
-
 function toPackageName(value) {
   return value
     .trim()
@@ -174,8 +160,6 @@ async function writeProjectMetadata(projectDir, manifest) {
 export async function scaffoldProject({
   destination,
   appDisplayName,
-  auth,
-  shadcn,
   install,
   git,
   frontendPort = defaultPorts.frontend,
@@ -183,7 +167,7 @@ export async function scaffoldProject({
   databaseProvider = defaultDatabase,
   featureIds = []
 }) {
-  const selectedFeatureIds = getFeatureIdsFromOptions({ auth, shadcn, featureIds });
+  const selectedFeatureIds = normalizeFeatureIds(featureIds);
   const applyFeatures = await prepareFeatures(selectedFeatureIds);
   const projectDir = path.resolve(destination);
   const packageName = toPackageName(path.basename(projectDir));
