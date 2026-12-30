@@ -7,8 +7,15 @@ import { defaultPorts, isPort } from "./metadata.js";
 const toggle = { type: "boolean" };
 const port = { type: "string" };
 
-export async function resolveCreateOptions(args, ask) {
-  const features = listFeatures();
+function parsePort(value, flag) {
+  const number = Number(value);
+  if (!isPort(number)) {
+    throw new Error(`--${flag} must be an integer between 1 and 65535.`);
+  }
+  return number;
+}
+
+function parseCreateFlags(args, features) {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -25,18 +32,24 @@ export async function resolveCreateOptions(args, ask) {
   });
   if (positionals.length > 1) throw new Error("Expected one project directory.");
 
+  // Reject bad flags before asking for even the project directory.
+  for (const flag of ["frontend-port", "backend-port"]) {
+    if (values[flag] !== undefined) values[flag] = parsePort(values[flag], flag);
+  }
+  return { ...values, destination: positionals[0] };
+}
+
+export async function resolveCreateOptions(args, ask) {
+  const features = listFeatures();
+  const values = parseCreateFlags(args, features);
+
   async function resolvePort(name, label) {
     const flag = `${name}-port`;
+    if (values[flag] !== undefined) return values[flag];
     const fallback = defaultPorts[name];
-    let input = values[flag];
-    if (input === undefined) {
-      input = values.yes ? fallback : (await ask(`${label} port? (${fallback}) `)) || fallback;
-    }
-    const result = Number(input);
-    if (!isPort(result)) {
-      throw new Error(`--${flag} must be an integer between 1 and 65535.`);
-    }
-    return result;
+    if (values.yes) return fallback;
+    const answer = await ask(`${label} port? (${fallback}) `);
+    return parsePort(answer || fallback, flag);
   }
 
   async function confirm(name, question, fallback = false) {
@@ -46,7 +59,7 @@ export async function resolveCreateOptions(args, ask) {
     return fallback ? !/^n(o)?$/i.test(answer) : /^y(es)?$/i.test(answer);
   }
 
-  const destination = positionals[0] ?? (await ask("Project directory: "));
+  const destination = values.destination ?? (await ask("Project directory: "));
   if (!destination.trim()) throw new Error("Missing project directory.");
   const frontendPort = await resolvePort("frontend", "Frontend");
   const backendPort = await resolvePort("backend", "Backend");

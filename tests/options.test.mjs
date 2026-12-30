@@ -49,6 +49,8 @@ test("prompted and explicit ports have the same validation", async () => {
 
 test("invalid argument shapes fail before prompting", async () => {
   await assert.rejects(resolveCreateOptions(["demo", "--backend-port"], noPrompt), /--backend-port/);
+  await assert.rejects(resolveCreateOptions(["demo", "--backend-port", "bad"], noPrompt), /--backend-port must/);
+  await assert.rejects(resolveCreateOptions(["--frontend-port", "0"], noPrompt), /--frontend-port must/);
   await assert.rejects(resolveCreateOptions(["demo", "--unknown"], noPrompt), /--unknown/);
   await assert.rejects(resolveCreateOptions(["first", "second"], noPrompt), /one project directory/);
   assert.throws(() => resolveAddOptions(["--install"]), /Missing feature id/);
