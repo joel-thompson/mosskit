@@ -26,7 +26,7 @@ const manifests = applyTemplateVersions({
   frontend: await readJson(paths.frontend),
   backend: await readJson(paths.backend),
   shared: await readJson(paths.shared)
-}, []);
+});
 
 await writeJson(paths.root, manifests.root);
 await writeJson(paths.frontend, manifests.frontend);

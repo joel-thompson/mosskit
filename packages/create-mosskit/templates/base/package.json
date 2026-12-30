@@ -15,8 +15,6 @@
     "test": "bun run --filter backend test && bun run --filter frontend test && bun run --filter shared test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "db:start": "bun run --filter backend db:start",
-    "db:stop": "bun run --filter backend db:stop",
     "db:generate": "bun run --filter backend db:generate",
     "db:migrate": "bun run --filter backend db:migrate",
     "db:studio": "bun run --filter backend db:studio"

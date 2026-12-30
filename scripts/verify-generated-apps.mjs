@@ -261,6 +261,13 @@ async function verifyScenario(tempDir, name, createArgs, postCreateArgs = []) {
   if (manifest.database?.provider === "sqlite") {
     log(`==> Running db:migrate for ${name}`);
     await runCommand("bun", ["run", "db:migrate"], appDir);
+    log(`==> Checking starter_messages in the migrated SQLite file for ${name}`);
+    await runCommand("bun", ["-e", `
+      import { Database } from "bun:sqlite";
+      const db = new Database("mosskit.sqlite", { readonly: true });
+      db.query("SELECT id, body, created_at FROM starter_messages LIMIT 1").all();
+      db.close();
+    `], path.join(appDir, "backend"));
   }
 
   await runDevCheck(appDir, manifest);
@@ -290,6 +297,7 @@ try {
   await verifyScenario(tempDir, "base-add-auth-app", [], [["add", "auth"]]);
   await verifyScenario(tempDir, "base-add-shadcn-app", [], [["add", "shadcn"]]);
   await verifyScenario(tempDir, "sqlite-app", ["--sqlite"]);
+  await verifyScenario(tempDir, "sqlite-features", ["--sqlite", "--auth"], [["add", "shadcn"]]);
   log(`\nGenerated app verification passed.`);
   log(`Workspace: ${tempDir}`);
 } finally {

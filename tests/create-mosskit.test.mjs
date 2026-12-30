@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import {
   databaseDependencyVersions,
   templateDependencyVersions as versions
@@ -32,7 +32,7 @@ function shellQuote(value) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-async function runCli(args, cwd = repoRoot) {
+async function runCli(args, cwd = repoRoot, cli = cliPath) {
   const captureDir = await mkdtemp(path.join(os.tmpdir(), "mosskit-cli-"));
   const stdoutPath = path.join(captureDir, "stdout");
   const stderrPath = path.join(captureDir, "stderr");
@@ -41,7 +41,7 @@ async function runCli(args, cwd = repoRoot) {
     shellQuote(cwd),
     "&&",
     shellQuote(process.execPath),
-    shellQuote(cliPath),
+    shellQuote(cli),
     ...args.map(shellQuote),
     ">",
     shellQuote(stdoutPath),
@@ -139,7 +139,19 @@ test("scaffolds the base preset with a manifest", async () => {
     assert.deepEqual(manifest.ports, { frontend: 5173, backend: 3000 });
     assert.deepEqual(manifest.database, { provider: "postgres" });
     assert.equal(frontendPackage.dependencies["@clerk/react"], undefined);
-    assert.equal(backendPackage.dependencies.postgres, versions.backend.dependencies.postgres);
+    assert.equal(backendPackage.dependencies.postgres, databaseDependencyVersions.postgres.postgres);
+    assert.equal(backendPackage.dependencies["@libsql/client"], undefined);
+    assert.equal(backendPackage.scripts["db:migrate"], "drizzle-kit migrate");
+    assert.match(backendPackage.scripts["db:start"], /docker compose up/);
+    assert.match(rootPackage.scripts["db:stop"], /backend db:stop/);
+    assert.doesNotMatch(backendPackage.scripts.build, /libsql/);
+    assert.equal(await exists(path.join(app.targetDir, "backend/compose.yaml")), true);
+    const config = await readFile(path.join(app.targetDir, "backend/drizzle.config.ts"), "utf8");
+    assert.match(config, /dialect: "postgresql"/);
+    const schema = await readFile(path.join(app.targetDir, "backend/src/db/schema.ts"), "utf8");
+    assert.match(schema, /pgTable/);
+    const agents = await readFile(path.join(app.targetDir, "AGENTS.md"), "utf8");
+    assert.match(agents, /PostgreSQL Docker setup/);
     assert.deepEqual(rootPackage.overrides, versions.root.overrides);
     const journal = await readJson(path.join(app.targetDir, "backend/drizzle/meta/_journal.json"));
     assert.equal(journal.entries[0].tag, "0000_initial");
@@ -225,7 +237,7 @@ test("scaffolds a SQLite app without Docker", async () => {
     assert.equal(backendPackage.dependencies.postgres, undefined);
     assert.equal(
       backendPackage.dependencies["@libsql/client"],
-      databaseDependencyVersions.sqlite.backend.dependencies["@libsql/client"]
+      databaseDependencyVersions.sqlite["@libsql/client"]
     );
     assert.equal(await exists(path.join(app.targetDir, "backend/drizzle/meta")), false);
     assert.equal(rootPackage.scripts["db:start"], undefined);
@@ -233,6 +245,7 @@ test("scaffolds a SQLite app without Docker", async () => {
     assert.equal(backendPackage.scripts["db:start"], undefined);
     assert.equal(backendPackage.scripts["db:stop"], undefined);
     assert.equal(backendPackage.scripts["db:migrate"], "drizzle-kit push");
+    assert.match(backendPackage.scripts.build, /--external @libsql\/client/);
     assert.equal(backendEnv, "PORT=3000\nFRONTEND_URL=http://localhost:5173\nDATABASE_URL=file:./mosskit.sqlite\n");
     assert.match(dbIndex, /@libsql\/client/);
     assert.match(schema, /sqliteTable/);
@@ -252,6 +265,22 @@ test("scaffolds a SQLite app without Docker", async () => {
   } finally {
     await app.cleanup();
   }
+});
+
+test("-y is a flag before and after the destination with implicit and explicit create", async (t) => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "mosskit-args-"));
+  t.after(() => rm(cwd, { force: true, recursive: true }));
+  for (const prefix of [[], ["create"]]) {
+    for (const before of [true, false]) {
+      const name = `example-${prefix.length}-${before}`;
+      const args = before ? ["-y", name] : [name, "-y"];
+      await runCli([...prefix, "--frontend-port", "5199", ...args, "--no-git", "--no-install"], cwd);
+      const manifest = await readJson(path.join(cwd, name, "mosskit.json"));
+      assert.equal(manifest.project.name, name);
+      assert.deepEqual(manifest.ports, { frontend: 5199, backend: 3000 });
+    }
+  }
+  assert.equal(await exists(path.join(cwd, "-y")), false);
 });
 
 test("rejects invalid create flags", async () => {
@@ -319,6 +348,73 @@ test("info and features read the manifest", async () => {
   }
 });
 
+async function snapshotFiles(dir) {
+  const files = {};
+  for (const name of await readdir(dir, { recursive: true })) {
+    const file = path.join(dir, name);
+    if ((await stat(file)).isFile()) files[name] = await readFile(file, "utf8");
+  }
+  return files;
+}
+
+test("commands reject invalid manifests consistently without modifying the app", async (t) => {
+  const app = await scaffoldApp("invalid-manifest");
+  t.after(app.cleanup);
+  const file = path.join(app.targetDir, "mosskit.json");
+  const valid = await readJson(file);
+  const cases = [
+    [undefined, /Missing mosskit\.json/],
+    ["{", /expected valid JSON/],
+    [{ ...valid, project: undefined }, /project\.name/],
+    [{ ...valid, features: "auth" }, /features/],
+    [{ ...valid, ports: { frontend: 65536, backend: 3000 } }, /ports\.frontend/],
+    [{ ...valid, database: { provider: "other" } }, /database\.provider/],
+    [{ ...valid, schemaVersion: 99 }, /Unsupported mosskit\.json schemaVersion/]
+  ];
+
+  for (const [value, message] of cases) {
+    if (value === undefined) await rm(file);
+    else await writeFile(file, typeof value === "string" ? value : JSON.stringify(value));
+    const before = await snapshotFiles(app.targetDir);
+    const diagnostics = [];
+    for (const args of [["info"], ["features"], ["add", "shadcn"]]) {
+      await assert.rejects(runCli(args, app.targetDir), (error) => {
+        assert.match(error.stderr, message);
+        diagnostics.push(error.stderr);
+        return true;
+      });
+    }
+    assert.equal(new Set(diagnostics).size, 1);
+    assert.deepEqual(await snapshotFiles(app.targetDir), before);
+  }
+});
+
+test("early v1 manifests default missing settings and preserve extra metadata on add", async (t) => {
+  const app = await scaffoldApp("early-app");
+  t.after(app.cleanup);
+  const file = path.join(app.targetDir, "mosskit.json");
+  const manifest = await readJson(file);
+  delete manifest.ports;
+  delete manifest.database;
+  manifest.network = { tailscale: false };
+  await writeFile(file, JSON.stringify(manifest));
+  await rm(path.join(app.targetDir, "deploy"), { recursive: true });
+
+  const info = await runCli(["info"], app.targetDir);
+  assert.match(info.stdout, /Frontend port: 5173\nBackend port: 3000\nDatabase: postgres/);
+  assert.match((await runCli(["features"], app.targetDir)).stdout, /auth: disabled/);
+  assert.deepEqual(await readJson(file), manifest);
+  await runCli(["add", "auth"], app.targetDir);
+  const updated = await readJson(file);
+  assert.deepEqual(updated.ports, { frontend: 5173, backend: 3000 });
+  assert.deepEqual(updated.database, { provider: "postgres" });
+  assert.deepEqual(updated.network, manifest.network);
+  assert.deepEqual(updated.features, ["auth"]);
+  const readme = await readFile(path.join(app.targetDir, "README.md"), "utf8");
+  assert.match(readme, /localhost:5173/);
+  assert.doesNotMatch(readme, /deploy\/railway/);
+});
+
 test("add auth updates manifest, env, and dependencies", async () => {
   const app = await scaffoldApp("base-app");
 
@@ -382,6 +478,66 @@ test("adding a feature preserves an existing app's dependency versions", async (
   } finally {
     await app.cleanup();
   }
+});
+
+test("fresh and incremental feature combinations produce the same files", async (t) => {
+  for (const flags of [[], ["--sqlite"]]) {
+    const fresh = await scaffoldApp("same-app", [...flags, "--auth", "--shadcn"]);
+    t.after(fresh.cleanup);
+    const expected = await snapshotFiles(fresh.targetDir);
+    for (const order of [["auth", "shadcn"], ["shadcn", "auth"]]) {
+      const app = await scaffoldApp("same-app", flags);
+      t.after(app.cleanup);
+      for (const id of order) await runCli(["add", id], app.targetDir);
+      assert.deepEqual(await snapshotFiles(app.targetDir), expected);
+    }
+  }
+});
+
+test("add auth preserves existing keys, local settings and the SQLite driver", async (t) => {
+  const app = await scaffoldApp("configured", ["--sqlite"]);
+  t.after(app.cleanup);
+  const backend = path.join(app.targetDir, "backend");
+  const pkgFile = path.join(backend, "package.json");
+  const pkg = await readJson(pkgFile);
+  pkg.dependencies["@libsql/client"] = "0.17.0";
+  await writeFile(pkgFile, JSON.stringify(pkg));
+  const env = path.join(backend, ".env");
+  const original = "export CLERK_SECRET_KEY = local-value\n# CLERK_PUBLISHABLE_KEY=pk_test_replace_me";
+  await writeFile(env, original);
+  const example = path.join(app.targetDir, "frontend/.env.example");
+  await writeFile(example, "VITE_CLERK_PUBLISHABLE_KEY=custom\n");
+  await rm(path.join(app.targetDir, "frontend/.env"));
+
+  await runCli(["add", "auth"], app.targetDir);
+  assert.equal(await readFile(env, "utf8"), original + "\nCLERK_PUBLISHABLE_KEY=pk_test_replace_me\n");
+  assert.equal(await readFile(example, "utf8"), "VITE_CLERK_PUBLISHABLE_KEY=custom\n");
+  assert.equal(await exists(path.join(app.targetDir, "frontend/.env")), false);
+  const updated = await readJson(pkgFile);
+  assert.equal(updated.dependencies["@libsql/client"], "0.17.0");
+  assert.equal(updated.dependencies.postgres, undefined);
+});
+
+test("a missing overlay fails before create or add writes files", async (t) => {
+  const app = await scaffoldApp("existing");
+  t.after(app.cleanup);
+  const temp = path.dirname(app.targetDir);
+  const copy = path.join(temp, "cli");
+  const source = path.dirname(cliPath);
+  await cp(source, path.join(copy, "src"), { recursive: true });
+  await cp(path.join(source, "../package.json"), path.join(copy, "package.json"));
+  await cp(path.join(repoRoot, "templates"), path.join(copy, "templates"), { recursive: true });
+  await rm(path.join(copy, "templates/features/shadcn"), { recursive: true });
+  const cli = path.join(copy, "src/index.js");
+  const before = await snapshotFiles(app.targetDir);
+  const missing = (error) => /Missing template directory: features\/shadcn/.test(error.stderr);
+  await assert.rejects(runCli(["add", "shadcn"], app.targetDir, cli), missing);
+  assert.deepEqual(await snapshotFiles(app.targetDir), before);
+  await assert.rejects(
+    runCli(["new-app", "--yes", "--no-install", "--no-git", "--auth", "--shadcn"], temp, cli),
+    missing
+  );
+  assert.equal(await exists(path.join(temp, "new-app")), false);
 });
 
 test("add is idempotent for auth", async () => {

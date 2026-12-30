@@ -38,7 +38,6 @@ export const templateDependencyVersions = {
     dependencies: {
       "drizzle-orm": "^0.45.4",
       hono: "^5.0.7",
-      postgres: "^4.4.0",
       shared: "workspace:*",
       zod: "^4.6.7"
     },
@@ -82,14 +81,8 @@ export const templateDependencyVersions = {
 };
 
 export const databaseDependencyVersions = {
-  sqlite: {
-    backend: {
-      dependencies: {
-        "@libsql/client": "^0.18.0"
-      },
-      devDependencies: {}
-    }
-  }
+  postgres: { postgres: "^4.4.0" },
+  sqlite: { "@libsql/client": "^0.18.0" }
 };
 
 function sortEntries(record) {
@@ -103,16 +96,8 @@ export function mergeDependencySet(base = {}, overrides = {}) {
   });
 }
 
-function removeDependencies(dependencies, dependencyNames) {
-  const nextDependencies = { ...dependencies };
-  for (const dependencyName of dependencyNames) {
-    delete nextDependencies[dependencyName];
-  }
-  return sortEntries(nextDependencies);
-}
-
-export function applyTemplateVersions(manifests, featureIds = [], { databaseProvider = "postgres" } = {}) {
-  const nextManifests = {
+export function applyTemplateVersions(manifests) {
+  return {
     root: {
       ...manifests.root,
       overrides: mergeDependencySet(manifests.root.overrides, templateDependencyVersions.root.overrides),
@@ -155,35 +140,4 @@ export function applyTemplateVersions(manifests, featureIds = [], { databaseProv
       )
     }
   };
-
-  if (databaseProvider === "sqlite") {
-    nextManifests.backend.dependencies = mergeDependencySet(
-      removeDependencies(nextManifests.backend.dependencies, ["postgres"]),
-      databaseDependencyVersions.sqlite.backend.dependencies
-    );
-    nextManifests.backend.devDependencies = mergeDependencySet(
-      nextManifests.backend.devDependencies,
-      databaseDependencyVersions.sqlite.backend.devDependencies
-    );
-  }
-
-  if (featureIds.includes("auth")) {
-    nextManifests.frontend.dependencies = mergeDependencySet(
-      nextManifests.frontend.dependencies,
-      templateDependencyVersions.features.auth.frontend.dependencies
-    );
-    nextManifests.backend.dependencies = mergeDependencySet(
-      nextManifests.backend.dependencies,
-      templateDependencyVersions.features.auth.backend.dependencies
-    );
-  }
-
-  if (featureIds.includes("shadcn")) {
-    nextManifests.frontend.dependencies = mergeDependencySet(
-      nextManifests.frontend.dependencies,
-      templateDependencyVersions.features.shadcn.frontend.dependencies
-    );
-  }
-
-  return nextManifests;
 }
